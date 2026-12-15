@@ -1,0 +1,3 @@
+# Privacy
+
+DadoNotes requires no account to use local notes. Notes and preferences are stored locally in SQLite, not encrypted at rest by the app. No telemetry or analytics are sent. Optional Google Drive backup transmits authenticated ciphertext and generic backup metadata using Google OAuth, as described in backup.md. OAuth tokens remain in memory; the passphrase is not stored. Feedback links open GitHub only when chosen; do not attach private notes or credentials.

@@ -1,0 +1,31 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Local notes workspace",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://github.com/LuisSantiago/DadoNotes/issues/new"
+        },
+        {
+          "url": "https://github.com/LuisSantiago/DadoNotes/issues/new?*"
+        },
+        {
+          "url": "https://github.com/sponsors/LuisSantiago"
+        },
+        {
+          "url": "https://github.com/LuisSantiago/DadoNotes/releases"
+        },
+        {
+          "url": "https://console.cloud.google.com/*"
+        }
+      ]
+    }
+  ]
+}
