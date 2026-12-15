@@ -24,7 +24,7 @@ The first unsigned preview is published only after all build jobs succeed. This 
 - SQLite local persistence, no required account or analytics.
 - Tray menu, global capture and copy, single-instance desktop application.
 - Passphrase-protected encrypted backup files, optional Google Drive upload and restore latest snapshot.
-- Help, bug reports, feature requests and sponsor links.
+- Help, in-app Bugs / Features / Contact form using the Dado support API, GitHub fallback, and sponsor links.
 
 ### Keyboard shortcuts
 
@@ -44,6 +44,10 @@ Close the window to keep the tray running; choose Quit in the tray to exit. Glob
 ## Google Drive
 
 See [backup setup and recovery](docs/backup.md). Backups are encrypted locally with AES-256-GCM and Argon2id; Google receives only the encrypted envelope and file metadata. Local SQLite is not encrypted in this preview. Manual backup and restore, not two-way synchronization. Never lose your passphrase.
+
+## Dado support
+
+Set the repository Actions variable `DADO_FEEDBACK_APP_ID` to the actual numeric DadoNotes ID from the TrailBase applications table. Never reuse DadoDatabase's ID. Builds without this value keep GitHub issue reporting available, but disable direct API submission. Reports are sent only on explicit submit; notes and credentials are not automatically attached.
 
 ## Development
 

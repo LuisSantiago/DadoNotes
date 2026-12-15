@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod crypto;
 mod drive;
+mod feedback;
 use rusqlite::{Connection,params};
 use serde_json::Value;
 use std::sync::Mutex;
@@ -48,6 +49,6 @@ fn main(){
   Ok(())
  })
  .on_window_event(|w,event|{if let tauri::WindowEvent::CloseRequested{api,..}=event{api.prevent_close();let _=w.hide();}})
- .invoke_handler(tauri::generate_handler![load_workspace,save_workspace,encrypt_backup,decrypt_backup,copy_text,read_clipboard,shortcut_status,quit_app,connect_drive,disconnect_drive,upload_backup,download_backup])
+ .invoke_handler(tauri::generate_handler![feedback::feedback_available,feedback::submit_feedback,load_workspace,save_workspace,encrypt_backup,decrypt_backup,copy_text,read_clipboard,shortcut_status,quit_app,connect_drive,disconnect_drive,upload_backup,download_backup])
  .run(tauri::generate_context!()).expect("DadoNotes startup failed");
 }

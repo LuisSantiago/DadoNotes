@@ -28,6 +28,8 @@ jobs:
             target: x86_64-unknown-linux-gnu
             bundles: deb,appimage
     runs-on: ${{ matrix.os }}
+    env:
+      DADO_FEEDBACK_APP_ID: ${{ vars.DADO_FEEDBACK_APP_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
