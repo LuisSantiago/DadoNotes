@@ -2,21 +2,24 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD,Engine};
 use rand::{rngs::OsRng,RngCore};
 use sha2::{Sha256,Digest};
 use serde_json::{json,Value};
-use std::time::Duration;
+use std::time::{Duration,Instant};
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
 use tokio::{net::TcpListener,io::{AsyncReadExt,AsyncWriteExt}};
 use url::Url;
 use zeroize::Zeroizing;
 fn random()->String{let mut b=[0u8;32];OsRng.fill_bytes(&mut b);URL_SAFE_NO_PAD.encode(b)}
+pub struct Session{access_token:Zeroizing<String>,refresh_token:Option<Zeroizing<String>>,id:String,secret:Zeroizing<String>,expires:Instant}
+impl Session{pub async fn access(&mut self)->Result<Zeroizing<String>,String>{if Instant::now()<self.expires{return Ok(self.access_token.clone());}let refresh=self.refresh_token.as_ref().ok_or_else(||"Google session expired; reconnect.".to_string())?;let response=client()?.post("https://oauth2.googleapis.com/token").form(&[("client_id",self.id.as_str()),("client_secret",self.secret.as_str()),("refresh_token",refresh.as_str()),("grant_type","refresh_token")]).send().await.map_err(|_|"Google token refresh failed; reconnect if needed.".to_string())?;if !response.status().is_success(){return Err("Google session expired or revoked; reconnect.".into());}let v:Value=response.json().await.map_err(|_|"Invalid Google token response".to_string())?;self.access_token=Zeroizing::new(v["access_token"].as_str().ok_or_else(||"Missing access token".to_string())?.to_string());self.expires=expiry(&v);if let Some(r)=v["refresh_token"].as_str(){self.refresh_token=Some(Zeroizing::new(r.to_string()));}Ok(self.access_token.clone())}}
+fn expiry(v:&Value)->Instant{Instant::now()+Duration::from_secs(v["expires_in"].as_u64().unwrap_or(3600).min(86400).saturating_sub(60))}
 fn client()->Result<reqwest::Client,String>{reqwest::Client::builder().timeout(Duration::from_secs(60)).build().map_err(|_|"Cannot initialize HTTPS client".into())}
-pub async fn authorize(app:AppHandle,id:String,secret:Zeroizing<String>)->Result<Zeroizing<String>,String>{
+pub async fn authorize(app:AppHandle,id:String,secret:Zeroizing<String>)->Result<Session,String>{
  let listener=TcpListener::bind("127.0.0.1:0").await.map_err(|_|"Cannot open local OAuth callback".to_string())?;
  let port=listener.local_addr().map_err(|_|"Cannot read local callback".to_string())?.port();
  let redirect=format!("http://127.0.0.1:{port}/oauth2callback");
  let state=random();let verifier=Zeroizing::new(random());let challenge=URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
  let mut url=Url::parse("https://accounts.google.com/o/oauth2/v2/auth").unwrap();
- url.query_pairs_mut().extend_pairs([("client_id",id.as_str()),("redirect_uri",redirect.as_str()),("response_type","code"),("scope","https://www.googleapis.com/auth/drive.file"),("state",state.as_str()),("code_challenge",challenge.as_str()),("code_challenge_method","S256"),("access_type","online"),("prompt","select_account")]);
+ url.query_pairs_mut().extend_pairs([("client_id",id.as_str()),("redirect_uri",redirect.as_str()),("response_type","code"),("scope","https://www.googleapis.com/auth/drive.file"),("state",state.as_str()),("code_challenge",challenge.as_str()),("code_challenge_method","S256"),("access_type","offline"),("prompt","consent select_account")]);
  app.opener().open_url(url.as_str(),None::<&str>).map_err(|_|"Could not open browser".to_string())?;
  let callback=tokio::time::timeout(Duration::from_secs(180),async {
   loop {
@@ -39,7 +42,7 @@ pub async fn authorize(app:AppHandle,id:String,secret:Zeroizing<String>)->Result
  let response=client()?.post("https://oauth2.googleapis.com/token").form(&[("client_id",id.as_str()),("client_secret",secret.as_str()),("code",code.as_str()),("code_verifier",verifier.as_str()),("redirect_uri",redirect.as_str()),("grant_type","authorization_code")]).send().await.map_err(|_|"Google token exchange failed".to_string())?;
  if !response.status().is_success(){return Err(format!("Google authorization failed ({})",response.status()));}
  let v:Value=response.json().await.map_err(|_|"Invalid Google token response".to_string())?;
- v.get("access_token").and_then(Value::as_str).map(|s|Zeroizing::new(s.to_owned())).ok_or_else(||"Missing access token".into())
+ let access_token=Zeroizing::new(v["access_token"].as_str().ok_or_else(||"Missing access token".to_string())?.to_owned());let refresh_token=v["refresh_token"].as_str().map(|s|Zeroizing::new(s.to_owned()));Ok(Session{access_token,refresh_token,id,secret,expires:expiry(&v)})
 }
 pub async fn upload(token:&str,encrypted:String)->Result<(),String>{
  let metadata=json!({"name":"DadoNotes-backup.dadonotes","mimeType":"application/octet-stream","appProperties":{"dadonotes":"backup-v1"}});

@@ -5,21 +5,21 @@
 
 ## Download
 
-The first unsigned preview is published only after all build jobs succeed. This repository is currently private; downloads require access. The links below are expected assets, not a claim that the release already exists.
+The new unsigned preview is published only after all build jobs succeed. This repository is currently private; downloads require access. The links below are expected assets, not a claim that the release already exists.
 
-[![Windows MSI](https://img.shields.io/badge/Windows-MSI%20x64-2563EB?style=for-the-badge)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.1.0-preview/DadoNotes_0.1.0_x64_en-US.msi)
-[![Windows portable](https://img.shields.io/badge/Windows-Portable%20ZIP-4E4E4D?style=for-the-badge)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.1.0-preview/DadoNotes_0.1.0_x64_portable.zip)
-[![macOS ARM](https://img.shields.io/badge/macOS-Apple%20Silicon-2563EB?style=for-the-badge&logo=apple)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.1.0-preview/DadoNotes_0.1.0_aarch64.dmg)
-[![macOS Intel](https://img.shields.io/badge/macOS-Intel-4E4E4D?style=for-the-badge&logo=apple)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.1.0-preview/DadoNotes_0.1.0_x64.dmg)
-[![Linux AppImage](https://img.shields.io/badge/Linux-AppImage-2563EB?style=for-the-badge&logo=linux)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.1.0-preview/DadoNotes_0.1.0_amd64.AppImage)
-[![Linux DEB](https://img.shields.io/badge/Linux-DEB-4E4E4D?style=for-the-badge&logo=linux)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.1.0-preview/DadoNotes_0.1.0_amd64.deb)
+[![Windows MSI](https://img.shields.io/badge/Windows-MSI%20x64-2563EB?style=for-the-badge)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.2.0-preview/DadoNotes_0.2.0_x64_en-US.msi)
+[![Windows portable](https://img.shields.io/badge/Windows-Portable%20ZIP-4E4E4D?style=for-the-badge)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.2.0-preview/DadoNotes_0.2.0_x64_portable.zip)
+[![macOS ARM](https://img.shields.io/badge/macOS-Apple%20Silicon-2563EB?style=for-the-badge&logo=apple)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.2.0-preview/DadoNotes_0.2.0_aarch64.dmg)
+[![macOS Intel](https://img.shields.io/badge/macOS-Intel-4E4E4D?style=for-the-badge&logo=apple)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.2.0-preview/DadoNotes_0.2.0_x64.dmg)
+[![Linux AppImage](https://img.shields.io/badge/Linux-AppImage-2563EB?style=for-the-badge&logo=linux)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.2.0-preview/DadoNotes_0.2.0_amd64.AppImage)
+[![Linux DEB](https://img.shields.io/badge/Linux-DEB-4E4E4D?style=for-the-badge&logo=linux)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.2.0-preview/DadoNotes_0.2.0_amd64.deb)
 
-[SHA-256 checksums](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.1.0-preview/SHA256SUMS.txt) · [Releases](https://github.com/LuisSantiago/DadoNotes/releases)
+[SHA-256 checksums](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.2.0-preview/SHA256SUMS.txt) · [Releases](https://github.com/LuisSantiago/DadoNotes/releases)
 
 ## Features
 
-- Text, Markdown, checklists with interactive preview, code snippets and links.
-- Search, tags, pinning, due dates, archive, trash and permanent deletion.
+- One WYSIWYG editor for every note: headings, bold, italic, underlining, lists, interactive checklists, code blocks, quotes, dividers and links. Insert, paste or drop local images; no note types.
+- Folders with creation, rename, move and safe removal; search, tags, pinning, due dates, archive and trash. Existing notes migrate automatically.
 - Compact list or cards, dark/light/system themes, English and Spanish.
 - SQLite local persistence, no required account or analytics.
 - Tray menu, global capture and copy, single-instance desktop application.
@@ -43,11 +43,15 @@ Close the window to keep the tray running; choose Quit in the tray to exit. Glob
 
 ## Google Drive
 
-See [backup setup and recovery](docs/backup.md). Backups are encrypted locally with AES-256-GCM and Argon2id; Google receives only the encrypted envelope and file metadata. Local SQLite is not encrypted in this preview. Manual backup and restore, not two-way synchronization. Never lose your passphrase.
+See [backup setup and recovery](docs/backup.md). Backups are encrypted locally with AES-256-GCM and Argon2id; Google receives only the encrypted envelope and file metadata. Local SQLite is not encrypted in this preview. Manual one-click backup and restore after Google authorization and optional in-memory passphrase retention, not two-way synchronization. Never lose your passphrase.
 
 ## Dado support
 
 Set the repository Actions variable `DADO_FEEDBACK_APP_ID` to the actual numeric DadoNotes ID from the TrailBase applications table. Never reuse DadoDatabase's ID. Builds without this value keep GitHub issue reporting available, but disable direct API submission. Reports are sent only on explicit submit; notes and credentials are not automatically attached.
+
+## Release configuration for Google Drive
+
+Set `DADO_GOOGLE_CLIENT_ID` as an Actions variable and `DADO_GOOGLE_CLIENT_SECRET` as an Actions secret for a Google Desktop OAuth client. These installed-app credentials are distributed in the binary and are not confidential credentials for a server. Enable the Google Drive API and configure the OAuth consent screen. Without these values, users can import their own Desktop OAuth JSON or enter credentials. Tokens stay in memory and refresh during the current session.
 
 ## Development
 
