@@ -15,3 +15,5 @@ Local-first rich notes for Linux, part of the Dado suite.
 Linux x86_64 only in CI. Install the Tauri Linux prerequisites from the workflow, run npm install, npm run tauri -- icon app-icon.svg, npm test and npm run tauri -- build --bundles deb,appimage. Preview artifacts are unsigned. No Google Drive account or OAuth setup is required.
 
 [Local backup guide](docs/backup.md) · [Privacy](docs/privacy.md)
+
+Automatic local snapshots keep the last seven daily backups in the application data directory. They are plaintext; use the encrypted export for portable private backups.

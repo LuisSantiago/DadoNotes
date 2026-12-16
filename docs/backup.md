@@ -1,2 +1,4 @@
 # Local backups (0.4)
 Use Local backups to choose all notes, a folder including descendants, or selected notes. JSON exports preserve folder hierarchy and embedded images; encrypted .dadonotes uses the existing AES-256-GCM/Argon2id envelope. A native file dialog selects the destination. Import chooses a local file and an optional existing destination folder; IDs are remapped so existing notes are not overwritten. Keep your encryption password separately. Local notes themselves are not encrypted at rest. Google Drive is no longer integrated.
+
+Automatic local snapshots: the first successful save each UTC day creates a plaintext JSON backup in the application's data directory under `backups/`. The latest seven daily snapshots are retained. Import one using Local backups. Keep this directory private; use encrypted manual exports for external storage.
