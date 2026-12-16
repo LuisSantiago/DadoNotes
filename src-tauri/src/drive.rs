@@ -12,7 +12,7 @@ fn random()->String{let mut b=[0u8;32];OsRng.fill_bytes(&mut b);URL_SAFE_NO_PAD.
 pub struct Session{access_token:Zeroizing<String>,refresh_token:Option<Zeroizing<String>>,id:String,secret:Zeroizing<String>,expires:Instant}
 impl Session{pub async fn access(&mut self)->Result<Zeroizing<String>,String>{if Instant::now()<self.expires{return Ok(self.access_token.clone());}let refresh=self.refresh_token.as_ref().ok_or_else(||"Google session expired; reconnect.".to_string())?;let response=client()?.post("https://oauth2.googleapis.com/token").form(&[("client_id",self.id.as_str()),("client_secret",self.secret.as_str()),("refresh_token",refresh.as_str()),("grant_type","refresh_token")]).send().await.map_err(|_|"Google token refresh failed; reconnect if needed.".to_string())?;if !response.status().is_success(){return Err("Google session expired or revoked; reconnect.".into());}let v:Value=response.json().await.map_err(|_|"Invalid Google token response".to_string())?;self.access_token=Zeroizing::new(v["access_token"].as_str().ok_or_else(||"Missing access token".to_string())?.to_string());self.expires=expiry(&v);if let Some(r)=v["refresh_token"].as_str(){self.refresh_token=Some(Zeroizing::new(r.to_string()));}Ok(self.access_token.clone())}}
 fn expiry(v:&Value)->Instant{Instant::now()+Duration::from_secs(v["expires_in"].as_u64().unwrap_or(3600).min(86400).saturating_sub(60))}
-fn client()->Result<reqwest::Client,String>{reqwest::Client::builder().timeout(Duration::from_secs(60)).build().map_err(|_|"Cannot initialize HTTPS client".into())}
+fn client()->Result<reqwest::Client,String>{reqwest::Client::builder().timeout(Duration::from_secs(300)).redirect(reqwest::redirect::Policy::none()).build().map_err(|_|"Cannot initialize HTTPS client".into())}
 pub async fn authorize(app:AppHandle,id:String,secret:Zeroizing<String>)->Result<Session,String>{
  let listener=TcpListener::bind("127.0.0.1:0").await.map_err(|_|"Cannot open local OAuth callback".to_string())?;
  let port=listener.local_addr().map_err(|_|"Cannot read local callback".to_string())?.port();
@@ -46,10 +46,14 @@ pub async fn authorize(app:AppHandle,id:String,secret:Zeroizing<String>)->Result
 }
 pub async fn upload(token:&str,encrypted:String)->Result<(),String>{
  let metadata=json!({"name":"DadoNotes-backup.dadonotes","mimeType":"application/octet-stream","appProperties":{"dadonotes":"backup-v1"}});
- let boundary=format!("dado_{}",random());
- let body=format!("--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{metadata}\r\n--{boundary}\r\nContent-Type: application/octet-stream\r\n\r\n{encrypted}\r\n--{boundary}--\r\n");
- let res=client()?.post("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart").bearer_auth(token).header("Content-Type",format!("multipart/related; boundary={boundary}")).body(body).send().await.map_err(|_|"Google Drive upload failed".to_string())?;
- if !res.status().is_success(){return Err(format!("Google Drive upload failed ({}); reconnect if expired.",res.status()));}Ok(())
+ let c=client()?;let size=encrypted.len();
+ let init=c.post("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable").bearer_auth(token).header("X-Upload-Content-Type","application/octet-stream").header("X-Upload-Content-Length",size.to_string()).json(&metadata).send().await.map_err(|_|"Google Drive upload session failed".to_string())?;
+ if !init.status().is_success(){return Err(format!("Google Drive upload session failed ({}); reconnect if expired.",init.status()));}
+ let location=init.headers().get(reqwest::header::LOCATION).and_then(|v|v.to_str().ok()).ok_or("Google Drive did not return an upload URL")?;
+ let url=Url::parse(location).map_err(|_|"Invalid upload session URL")?;
+ if url.scheme()!="https"||!matches!(url.host_str(),Some("www.googleapis.com"|"upload.googleapis.com"))||url.port_or_known_default()!=Some(443)||!url.username().is_empty()||url.password().is_some(){return Err("Unexpected Google upload host".into());}
+ let res=c.put(url).bearer_auth(token).header("Content-Type","application/octet-stream").header("Content-Length",size.to_string()).header("Content-Range",format!("bytes 0-{}/{size}",size-1)).body(encrypted).send().await.map_err(|_|"Google Drive upload failed".to_string())?;
+ if !res.status().is_success(){return Err(format!("Google Drive upload failed ({}); retry manually.",res.status()));}Ok(())
 }
 pub async fn download(token:&str)->Result<String,String>{
  let c=client()?;
@@ -59,9 +63,9 @@ pub async fn download(token:&str)->Result<String,String>{
  let f=v["files"].as_array().and_then(|a|a.first()).ok_or_else(||"No DadoNotes backups found".to_string())?;
  let id=f["id"].as_str().ok_or_else(||"Invalid Drive file".to_string())?;
  if !id.chars().all(|c|c.is_ascii_alphanumeric()||c=='-'||c=='_'){return Err("Invalid Drive file identifier".into());}
- if f["size"].as_str().and_then(|s|s.parse::<u64>().ok()).unwrap_or(u64::MAX)>35_000_000{return Err("Backup too large".into());}
+ if f["size"].as_str().and_then(|s|s.parse::<u64>().ok()).unwrap_or(u64::MAX)>crate::storage::MAX_ENVELOPE as u64{return Err("Backup too large".into());}
  let mut res=c.get(format!("https://www.googleapis.com/drive/v3/files/{id}?alt=media")).bearer_auth(token).send().await.map_err(|_|"Google Drive download failed".to_string())?;
  if !res.status().is_success(){return Err(format!("Google Drive download failed ({})",res.status()));}
- let mut data=Vec::new();while let Some(chunk)=res.chunk().await.map_err(|_|"Download interrupted".to_string())?{if data.len()+chunk.len()>35_000_000{return Err("Backup too large".into());}data.extend_from_slice(&chunk);}
+ let mut data=Vec::new();while let Some(chunk)=res.chunk().await.map_err(|_|"Download interrupted".to_string())?{if data.len()+chunk.len()>crate::storage::MAX_ENVELOPE{return Err("Backup too large".into());}data.extend_from_slice(&chunk);}
  String::from_utf8(data).map_err(|_|"Invalid backup".into())
 }

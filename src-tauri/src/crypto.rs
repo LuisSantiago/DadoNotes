@@ -4,7 +4,7 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use rand::{rngs::OsRng, RngCore};
 use serde::{Deserialize,Serialize};
 use zeroize::Zeroizing;
-const MAX: usize=24*1024*1024;
+const MAX: usize=crate::storage::MAX_WORKSPACE;
 #[derive(Serialize,Deserialize)]
 struct Envelope { format:String, version:u8, salt:String, nonce:String, ciphertext:String }
 fn key(password:&str,salt:&[u8])->Result<Zeroizing<[u8;32]>,String>{
@@ -23,7 +23,7 @@ pub fn encrypt(data:&str,password:&str)->Result<String,String>{
  serde_json::to_string(&Envelope{format:"DadoNotes-AES256GCM-Argon2id".into(),version:1,salt:STANDARD.encode(salt),nonce:STANDARD.encode(nonce),ciphertext:STANDARD.encode(ct)}).map_err(|e|e.to_string())
 }
 pub fn decrypt(input:&str,password:&str)->Result<String,String>{
- if input.len()>35_000_000{return Err("Backup too large".into());}
+ if input.len()>crate::storage::MAX_ENVELOPE{return Err("Backup too large".into());}
  let e:Envelope=serde_json::from_str(input).map_err(|_|"Invalid backup envelope".to_string())?;
  if e.version!=1||e.format!="DadoNotes-AES256GCM-Argon2id"{return Err("Unsupported backup version".into());}
  let dec=|s:&str|STANDARD.decode(s).map_err(|_|"Invalid backup encoding".to_string());

@@ -78,7 +78,7 @@ jobs:
           if-no-files-found: error
   publish-preview:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'LuisSantiago/DadoNotes'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && github.repository == 'LuisSantiago/DadoNotes'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -98,14 +98,27 @@ jobs:
         run: |
           version=$(node -p "require('./package.json').version")
           tag="v${version}-preview"
-          if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
           mkdir -p preview
-          find release-files -type f -name 'DadoNotes*' \( -name '*.msi' -o -name '*.zip' -o -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' \) -exec cp -n {} preview/ \;
-          test -n "$(find preview -name 'DadoNotes*.msi' -print -quit)"
-          test -n "$(find preview -name 'DadoNotes*portable.zip' -print -quit)"
-          test -n "$(find preview -name 'DadoNotes*_aarch64.dmg' -print -quit)"
-          test -n "$(find preview -name 'DadoNotes*_x64.dmg' -print -quit)"
-          test -n "$(find preview -name 'DadoNotes*.deb' -print -quit)"
-          test -n "$(find preview -name 'DadoNotes*.AppImage' -print -quit)"
-          (cd preview && sha256sum ./* > SHA256SUMS.txt)
-          gh release create "$tag" preview/* --target "$GITHUB_SHA" --prerelease --title "DadoNotes $version — unsigned preview" --notes "Unsigned preview. Keep OS security protections enabled. SHA256SUMS.txt verifies integrity, not publisher identity. Google Drive requires Desktop OAuth client setup."
+          files=("DadoNotes_${version}_x64_en-US.msi" "DadoNotes_${version}_x64_portable.zip" "DadoNotes_${version}_aarch64.dmg" "DadoNotes_${version}_x64.dmg" "DadoNotes_${version}_amd64.deb" "DadoNotes_${version}_amd64.AppImage")
+          for file in "${files[@]}"; do
+            mapfile -t matches < <(find release-files -type f -name "$file")
+            if [ "${#matches[@]}" -ne 1 ]; then echo "Missing or duplicate installer: $file"; exit 1; fi
+            cp "${matches[0]}" "preview/$file"
+          done
+          (cd preview && sha256sum "${files[@]}" > SHA256SUMS.txt)
+          if gh release view "$tag" --json isDraft,assets,targetCommitish > existing.json 2>/dev/null; then
+            if ! jq -e --arg sha "$GITHUB_SHA" '.targetCommitish == $sha' existing.json >/dev/null; then echo "Release belongs to another commit; bump the version."; exit 1; fi
+            if ! jq -e '.isDraft' existing.json >/dev/null; then
+              for file in "${files[@]}" SHA256SUMS.txt; do jq -e --arg name "$file" '.assets | any(.name == $name and .size > 0)' existing.json >/dev/null || { echo "Published release incomplete: $file"; exit 1; }; done
+              echo "Complete release already exists"; exit 0
+            fi
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --draft --prerelease --title "DadoNotes $version — unsigned preview" --notes "Unsigned preview. Keep OS security protections enabled. Includes nested folders, deduplicated image storage and optional encrypted backups. Google Drive requires Desktop OAuth client setup."
+          fi
+          gh release upload "$tag" preview/* --clobber
+          gh release view "$tag" --json assets > uploaded.json
+          for file in "${files[@]}" SHA256SUMS.txt; do
+            size=$(stat -c %s "preview/$file")
+            jq -e --arg name "$file" --argjson size "$size" '.assets | any(.name == $name and .size == $size)' uploaded.json >/dev/null
+          done
+          gh release edit "$tag" --draft=false --prerelease

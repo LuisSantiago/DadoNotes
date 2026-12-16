@@ -7,19 +7,19 @@
 
 The new unsigned preview is published only after all build jobs succeed. This repository is currently private; downloads require access. The links below are expected assets, not a claim that the release already exists.
 
-[![Windows MSI](https://img.shields.io/badge/Windows-MSI%20x64-2563EB?style=for-the-badge)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.2.0-preview/DadoNotes_0.2.0_x64_en-US.msi)
-[![Windows portable](https://img.shields.io/badge/Windows-Portable%20ZIP-4E4E4D?style=for-the-badge)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.2.0-preview/DadoNotes_0.2.0_x64_portable.zip)
-[![macOS ARM](https://img.shields.io/badge/macOS-Apple%20Silicon-2563EB?style=for-the-badge&logo=apple)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.2.0-preview/DadoNotes_0.2.0_aarch64.dmg)
-[![macOS Intel](https://img.shields.io/badge/macOS-Intel-4E4E4D?style=for-the-badge&logo=apple)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.2.0-preview/DadoNotes_0.2.0_x64.dmg)
-[![Linux AppImage](https://img.shields.io/badge/Linux-AppImage-2563EB?style=for-the-badge&logo=linux)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.2.0-preview/DadoNotes_0.2.0_amd64.AppImage)
-[![Linux DEB](https://img.shields.io/badge/Linux-DEB-4E4E4D?style=for-the-badge&logo=linux)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.2.0-preview/DadoNotes_0.2.0_amd64.deb)
+[![Windows MSI](https://img.shields.io/badge/Windows-MSI%20x64-2563EB?style=for-the-badge)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.3.0-preview/DadoNotes_0.3.0_x64_en-US.msi)
+[![Windows portable](https://img.shields.io/badge/Windows-Portable%20ZIP-4E4E4D?style=for-the-badge)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.3.0-preview/DadoNotes_0.3.0_x64_portable.zip)
+[![macOS ARM](https://img.shields.io/badge/macOS-Apple%20Silicon-2563EB?style=for-the-badge&logo=apple)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.3.0-preview/DadoNotes_0.3.0_aarch64.dmg)
+[![macOS Intel](https://img.shields.io/badge/macOS-Intel-4E4E4D?style=for-the-badge&logo=apple)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.3.0-preview/DadoNotes_0.3.0_x64.dmg)
+[![Linux AppImage](https://img.shields.io/badge/Linux-AppImage-2563EB?style=for-the-badge&logo=linux)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.3.0-preview/DadoNotes_0.3.0_amd64.AppImage)
+[![Linux DEB](https://img.shields.io/badge/Linux-DEB-4E4E4D?style=for-the-badge&logo=linux)](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.3.0-preview/DadoNotes_0.3.0_amd64.deb)
 
-[SHA-256 checksums](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.2.0-preview/SHA256SUMS.txt) · [Releases](https://github.com/LuisSantiago/DadoNotes/releases)
+[SHA-256 checksums](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.3.0-preview/SHA256SUMS.txt) · [Releases](https://github.com/LuisSantiago/DadoNotes/releases)
 
 ## Features
 
 - One WYSIWYG editor for every note: headings, bold, italic, underlining, lists, interactive checklists, code blocks, quotes, dividers and links. Insert, paste or drop local images; no note types.
-- Folders with creation, rename, move and safe removal; search, tags, pinning, due dates, archive and trash. Existing notes migrate automatically.
+- Nested folders with creation, rename, move and safe removal; search, tags, pinning, due dates, archive and trash. Existing notes migrate automatically.
 - Compact list or cards, dark/light/system themes, English and Spanish.
 - SQLite local persistence, no required account or analytics.
 - Tray menu, global capture and copy, single-instance desktop application.
@@ -41,9 +41,11 @@ The new unsigned preview is published only after all build jobs succeed. This re
 
 Close the window to keep the tray running; choose Quit in the tray to exit. Global shortcut availability varies with Linux display server and other apps. This version targets desktop, not Android or iOS. Dates organize tasks; they do not schedule OS notifications.
 
+Images are deduplicated and stored in a separate SQLite attachment table, with transactional updates and automatic removal of unused attachments. The serialized workspace is currently bounded to 96 MiB; images remain included in portable encrypted backup files.
+
 ## Google Drive
 
-See [backup setup and recovery](docs/backup.md). Backups are encrypted locally with AES-256-GCM and Argon2id; Google receives only the encrypted envelope and file metadata. Local SQLite is not encrypted in this preview. Manual one-click backup and restore after Google authorization and optional in-memory passphrase retention, not two-way synchronization. Never lose your passphrase.
+See [backup setup and recovery](docs/backup.md). Backups are encrypted locally with AES-256-GCM and Argon2id; Google receives only the encrypted envelope and file metadata. Local SQLite is not encrypted in this preview. One-click backup and restore after Google authorization, plus opt-in automatic encrypted backups every 15 minutes, hour or 6 hours during the active session. Not two-way synchronization. Never lose your passphrase.
 
 ## Dado support
 

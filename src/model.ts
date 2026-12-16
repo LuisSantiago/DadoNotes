@@ -1,9 +1,9 @@
 import {marked} from 'marked';
 export type View='all'|'today'|'pinned'|'archive'|'trash';
-export type Folder={id:string;name:string};
+export type Folder={id:string;name:string;parentId?:string};
 export type Note={id:string;title:string;body:string;html:string;folderId:string;tags:string[];pinned:boolean;archived:boolean;deleted:boolean;due:string;created:string;updated:string;color:string};
-export type Workspace={version:2;notes:Note[];folders:Folder[];theme:'dark'|'light'|'system';lang:'en'|'es'};
-export const empty:Workspace={version:2,notes:[],folders:[],theme:'system',lang:'en'};
+export type Workspace={version:3;notes:Note[];folders:Folder[];theme:'dark'|'light'|'system';lang:'en'|'es'};
+export const empty:Workspace={version:3,notes:[],folders:[],theme:'system',lang:'en'};
 export function escapeHtml(s:string){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 export function textHtml(s:string){return s.split('\n').map(l=>'<p>'+escapeHtml(l)+'</p>').join('');}
 function legacyHtml(body:string,kind:string){
@@ -19,18 +19,34 @@ export function normalizeTags(s:string){return [...new Set(s.split(',').map(t=>t
 export function normalizeWorkspace(x:unknown):Workspace{
  if(!x||typeof x!=='object')throw new Error('Invalid workspace');
  const w=x as Record<string,unknown>;
- if((w.version!==1&&w.version!==2)||!['dark','light','system'].includes(String(w.theme))||!['en','es'].includes(String(w.lang))||!Array.isArray(w.notes))throw new Error('Invalid workspace version or settings');
- const folders:Folder[]=w.version===1?[]:(Array.isArray(w.folders)?w.folders.map(f=>{if(!f||typeof f.id!=='string'||!f.id||typeof f.name!=='string'||!f.name.trim())throw new Error('Invalid folder');return {id:f.id,name:f.name};}):(()=>{throw new Error('Invalid folders');})());
+ if((w.version!==1&&w.version!==2&&w.version!==3)||!['dark','light','system'].includes(String(w.theme))||!['en','es'].includes(String(w.lang))||!Array.isArray(w.notes))throw new Error('Invalid workspace version or settings');
+ const folders:Folder[]=w.version===1?[]:(Array.isArray(w.folders)?w.folders.map(f=>{if(!f||typeof f.id!=='string'||!f.id||typeof f.name!=='string'||!f.name.trim())throw new Error('Invalid folder');if(f.parentId!==undefined&&typeof f.parentId!=='string')throw new Error('Invalid folder parent');return {id:f.id,name:f.name,parentId:f.parentId||''};}):(()=>{throw new Error('Invalid folders');})());
  if(new Set(folders.map(f=>f.id)).size!==folders.length)throw new Error('Duplicate folder ID');
  const ids=new Set(folders.map(f=>f.id));
+ for(const f of folders){if(f.parentId&&!ids.has(f.parentId))throw new Error('Unknown parent folder');if(!canMoveFolder(folders,f.id,f.parentId||''))throw new Error('Folder hierarchy contains a cycle');}
  const notes:Note[]=w.notes.map(n=>{
   if(!n||typeof n!=='object'||!['id','title','body','due','created','updated','color'].every(k=>typeof n[k]==='string')||!n.id||!['pinned','archived','deleted'].every(k=>typeof n[k]==='boolean')||!Array.isArray(n.tags)||!n.tags.every((t:unknown)=>typeof t==='string'))throw new Error('Invalid note');
-  if(w.version===2&&(typeof n.html!=='string'||typeof n.folderId!=='string'||(n.folderId&&!ids.has(n.folderId))))throw new Error('Invalid note document or folder');
+  if(w.version!==1&&(typeof n.html!=='string'||typeof n.folderId!=='string'||(n.folderId&&!ids.has(n.folderId))))throw new Error('Invalid note document or folder');
   if(w.version===1&&!['text','markdown','checklist','code','link'].includes(n.kind))throw new Error('Invalid legacy note');
   const {kind,...rest}=n;return {...rest,html:w.version===1?legacyHtml(n.body,kind):n.html,folderId:w.version===1?'':n.folderId} as Note;
  });
  if(new Set(notes.map(n=>n.id)).size!==notes.length)throw new Error('Duplicate note ID');
- return {version:2,notes,folders,theme:w.theme as Workspace['theme'],lang:w.lang as Workspace['lang']};
+ return {version:3,notes,folders,theme:w.theme as Workspace['theme'],lang:w.lang as Workspace['lang']};
 }
 export function validWorkspace(x:unknown):boolean{try{normalizeWorkspace(x);return true;}catch{return false;}}
-export function deleteFolder(w:Workspace,id:string):Workspace{return {...w,folders:w.folders.filter(f=>f.id!==id),notes:w.notes.map(n=>n.folderId===id?{...n,folderId:''}:n)};}
+export function canMoveFolder(folders:Folder[],id:string,parentId:string):boolean{
+ if(!parentId)return true;
+ const parents=new Map(folders.map(f=>[f.id,f.parentId||'']));const seen=new Set<string>([id]);
+ let p=parentId;while(p){if(seen.has(p)||!parents.has(p))return false;seen.add(p);p=parents.get(p)||'';}return true;
+}
+export function folderTree(folders:Folder[]):{folder:Folder;depth:number;path:string}[]{
+ const groups=new Map<string,Folder[]>();for(const f of folders){const p=f.parentId||'';const list=groups.get(p)||[];list.push(f);groups.set(p,list);}
+ for(const list of groups.values())list.sort((a,b)=>a.name.localeCompare(b.name));
+ const result:{folder:Folder;depth:number;path:string}[]=[];const seen=new Set<string>();
+ const walk=(id:string,depth:number,prefix:string)=>{for(const f of groups.get(id)||[]){if(seen.has(f.id))continue;seen.add(f.id);const path=prefix?prefix+' / '+f.name:f.name;result.push({folder:f,depth,path});walk(f.id,depth+1,path);}};
+ walk('',0,'');return result;
+}
+export function deleteFolder(w:Workspace,id:string):Workspace{
+ const parentId=w.folders.find(f=>f.id===id)?.parentId||'';
+ return {...w,folders:w.folders.filter(f=>f.id!==id).map(f=>f.parentId===id?{...f,parentId}:f),notes:w.notes.map(n=>n.folderId===id?{...n,folderId:parentId}:n)};
+}
