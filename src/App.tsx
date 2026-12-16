@@ -8,8 +8,6 @@ import {empty,newNote,filterNotes,normalizeTags,normalizeWorkspace,deleteFolder,
 import {dictionary} from './i18n';
 import Feedback,{type FeedbackKind} from './Feedback';
 const base='https://github.com/LuisSantiago/DadoNotes';
-const icons={text:FileText,markdown:BookOpen,checklist:CheckSquare,code:Code2,link:Link2};
-const kinds:Kind[]=['text','markdown','checklist','code','link'];
 const views=[['all',Inbox],['today',CalendarDays],['pinned',Pin],['archive',Archive],['trash',Trash2]] as const;
 const isMac=/Mac/i.test(navigator.platform);
 const mod=isMac?'⌘':'Ctrl';
