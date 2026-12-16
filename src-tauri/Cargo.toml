@@ -27,3 +27,6 @@ regex = "1"
 
 tempfile = "3"
 rfd = "0.15"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.13", features = ["screenshot"] }

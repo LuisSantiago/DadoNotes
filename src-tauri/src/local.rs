@@ -53,8 +53,24 @@ $form.Dispose();$bitmap.Dispose()
 }
 fn capture(path:&Path)->Result<Option<String>,String>{
  let success=capture_command(path)?;if !success{return Err("Screenshot cancelled or system capture tool failed. You can paste a screenshot instead.".into())}if !path.is_file(){return Ok(None)}
+ read_capture(path)
+}
+fn read_capture(path:&Path)->Result<Option<String>,String>{
  let size=fs::metadata(path).map_err(|e|e.to_string())?.len();if size==0{return Ok(None)}if size>15*1024*1024{return Err("Screenshot exceeds 15 MB; select a smaller region.".into())}
  let bytes=fs::read(path).map_err(|e|e.to_string())?;if !bytes.starts_with(b"\x89PNG\r\n\x1a\n"){return Err("Capture was not a PNG image".into())}Ok(Some(format!("data:image/png;base64,{}",STANDARD.encode(bytes))))
+}
+#[cfg(target_os="linux")]
+async fn portal_capture()->Result<Option<String>,String>{
+ use ashpd::desktop::screenshot::Screenshot;
+ let response=Screenshot::request().interactive(true).modal(true).send().await.map_err(|e|format!("Screenshot portal: {e}"))?.response().map_err(|e|format!("Screenshot portal: {e}"))?;
+ let uri=url::Url::parse(response.uri().as_str()).map_err(|_|"Invalid screenshot URI")?;
+ let path=uri.to_file_path().map_err(|_|"Screenshot portal did not return a local file")?;
+ tauri::async_runtime::spawn_blocking(move||read_capture(&path)).await.map_err(|_|"Screenshot reader failed".to_string())?
+}
+#[cfg(target_os="linux")]
+fn prefer_portal()->bool{
+ let desktop=std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_lowercase();
+ std::env::var_os("WAYLAND_DISPLAY").is_some()&&!(desktop.contains("kde")&&available("spectacle"))&&!(available("grim")&&available("slurp"))
 }
 #[tauri::command]
 pub async fn capture_region(app:AppHandle)->Result<Option<String>,String>{
@@ -62,8 +78,13 @@ pub async fn capture_region(app:AppHandle)->Result<Option<String>,String>{
  // Do not hide the window: a failed or cancelled OS capture must never make the app disappear.
  // Minimize a visible window, then restore it on every outcome.
  if w.is_visible().unwrap_or(false){let _=w.minimize();}
- let result=tauri::async_runtime::spawn_blocking(move||{std::thread::sleep(Duration::from_millis(350));let dir=tempfile::tempdir().map_err(|e|e.to_string())?;capture(&dir.path().join("capture.png"))}).await.map_err(|_|"Capture worker failed".to_string());
- let _=w.show();let _=w.unminimize();let _=w.set_focus();result?
+ tokio::time::sleep(Duration::from_millis(350)).await;
+ let result=async {
+  #[cfg(target_os="linux")]
+  if prefer_portal(){return tokio::time::timeout(Duration::from_secs(180),portal_capture()).await.map_err(|_|"Screenshot portal timed out".to_string())?;}
+  tauri::async_runtime::spawn_blocking(move||{let dir=tempfile::tempdir().map_err(|e|e.to_string())?;capture(&dir.path().join("capture.png"))}).await.map_err(|_|"Capture worker failed".to_string())?
+ }.await;
+ let _=w.show();let _=w.unminimize();let _=w.set_focus();result
 }
 #[tauri::command]
 pub async fn export_local(data:String,encrypted:bool)->Result<bool,String>{
