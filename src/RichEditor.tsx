@@ -1,4 +1,4 @@
-import {useRef} from 'react';
+import {useRef,useState} from 'react';
 import {EditorContent,useEditor,type Editor} from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Image from '@tiptap/extension-image';
@@ -23,7 +23,7 @@ async function imageData(file:File):Promise<string>{
  if(!/^image\/(png|jpeg|webp|gif)$/.test(file.type)||file.size>15*1024*1024)throw new Error('Choose a PNG, JPEG, WebP or GIF under 15 MB.');
  const url=URL.createObjectURL(file);try{
  const img=new window.Image();img.src=url;await img.decode();
- const ratio=Math.min(1,1800/Math.max(img.naturalWidth,img.naturalHeight));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Image decoder unavailable');ctx.drawImage(img,0,0,canvas.width,canvas.height);
+ if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>50_000_000)throw new Error('Image dimensions exceed the supported limit');const ratio=Math.min(1,1800/Math.max(img.naturalWidth,img.naturalHeight));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Image decoder unavailable');ctx.drawImage(img,0,0,canvas.width,canvas.height);
  let data=canvas.toDataURL('image/webp',.85);if(data.length>2_000_000)data=canvas.toDataURL('image/webp',.6);if(data.length>2_000_000){ctx.globalCompositeOperation='destination-over';ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);data=canvas.toDataURL('image/jpeg',.65);}
  if(!imagePattern.test(data)||data.length>2_000_000)throw new Error('Image is too large after compression');return data;
  }finally{URL.revokeObjectURL(url);}
@@ -31,13 +31,15 @@ async function imageData(file:File):Promise<string>{
 type Props={html:string;lang:'en'|'es';readOnly:boolean;onChange:(html:string,plain:string)=>void;onError:(s:string)=>void};
 export default function RichEditor({html,lang,readOnly,onChange,onError}:Props){
  const input=useRef<HTMLInputElement>(null),editorRef=useRef<Editor|null>(null),latest=useRef({onChange,onError,readOnly});latest.current={onChange,onError,readOnly};
+ const [linkOpen,setLinkOpen]=useState(false),[linkUrl,setLinkUrl]=useState('');
  const es=lang==='es',tr=(a:string,b:string)=>es?b:a;
  async function insert(files:File[],ed:Editor|null){if(!ed||ed.isDestroyed||latest.current.readOnly)return;for(const file of files){try{const src=await imageData(file);if(ed.isDestroyed||latest.current.readOnly)return;ed.chain().focus().setImage({src,alt:file.name.slice(0,120)}).run();}catch(e){latest.current.onError(String(e));}}}
  const editor=useEditor({extensions:[StarterKit.configure({heading:{levels:[1,2,3]}}),Underline,TaskList,TaskItem.configure({nested:true}),LocalImage,Link.configure({openOnClick:false,autolink:false,protocols:['http','https','mailto']}),Placeholder.configure({placeholder:tr('Start writing…','Empieza a escribir…')})],content:safeHtml(html),editable:!readOnly,editorProps:{attributes:{class:'richDocument','aria-label':tr('Note description','Descripción de la nota')},transformPastedHTML:safeHtml,handlePaste:(_view,event)=>{const files=Array.from(event.clipboardData?.files||[]).filter(f=>f.type.startsWith('image/'));if(!files.length)return false;event.preventDefault();void insert(files,editorRef.current);return true;},handleDrop:(_view,event,_slice,moved)=>{if(moved)return false;const files=Array.from(event.dataTransfer?.files||[]).filter(f=>f.type.startsWith('image/'));if(!files.length)return false;event.preventDefault();void insert(files,editorRef.current);return true;}},onUpdate:({editor})=>latest.current.onChange(editor.getHTML(),editor.getText({blockSeparator:'\n'}))},[readOnly,lang]);
  editorRef.current=editor;
  if(!editor)return null;
  const tool=(label:string,I:typeof Bold,run:()=>void,active=false,disabled=false)=><button type="button" className={'icon '+(active?'active':'')} aria-label={label} title={label} disabled={disabled} onMouseDown={e=>e.preventDefault()} onClick={run}><I size={16}/></button>;
- const link=()=>{const url=window.prompt(tr('Link URL (https://…)','Dirección del enlace (https://…)'),editor.getAttributes('link').href||'');if(url===null)return;if(!url){editor.chain().focus().extendMarkRange('link').unsetLink().run();return;}if(!/^(https?:\/\/|mailto:)/i.test(url)){latest.current.onError(tr('Use an HTTP, HTTPS or mailto address.','Usa una dirección HTTP, HTTPS o mailto.'));return;}editor.chain().focus().extendMarkRange('link').setLink({href:url}).run();};
+ const link=()=>{setLinkUrl(editor.getAttributes('link').href||'');setLinkOpen(true);};
+ const applyLink=()=>{const url=linkUrl.trim();if(url&&!/^(https?:\/\/|mailto:)/i.test(url)){latest.current.onError(tr('Use an HTTP, HTTPS or mailto address.','Usa una dirección HTTP, HTTPS o mailto.'));return;}const command=editor.chain().focus().extendMarkRange('link');if(url)command.setLink({href:url}).run();else command.unsetLink().run();setLinkOpen(false);};
  return <div className="richEditor">{!readOnly&&<div className="richToolbar" role="toolbar" aria-label={tr('Formatting','Formato')}>
  {tool(tr('Bold','Negrita'),Bold,()=>editor.chain().focus().toggleBold().run(),editor.isActive('bold'))}
  {tool(tr('Italic','Cursiva'),Italic,()=>editor.chain().focus().toggleItalic().run(),editor.isActive('italic'))}
@@ -57,5 +59,5 @@ export default function RichEditor({html,lang,readOnly,onChange,onError}:Props){
  {tool(tr('Undo','Deshacer'),Undo2,()=>editor.chain().focus().undo().run(),false,!editor.can().undo())}
  {tool(tr('Redo','Rehacer'),Redo2,()=>editor.chain().focus().redo().run(),false,!editor.can().redo())}
  <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={e=>{const files=Array.from(e.target.files||[]);e.target.value='';void insert(files,editor);}}/>
- </div>}<EditorContent editor={editor} className="richContent"/></div>;
+ </div>}{linkOpen&&!readOnly&&<form className="richLink" onSubmit={event=>{event.preventDefault();applyLink();}}><input autoFocus aria-label={tr('Link URL','Dirección del enlace')} placeholder="https://…" value={linkUrl} onChange={event=>setLinkUrl(event.target.value)} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();setLinkOpen(false);editor.commands.focus();}}}/><button type="submit" className="primary">{tr('Apply','Aplicar')}</button><button type="button" className="secondary" onClick={()=>{setLinkOpen(false);editor.commands.focus();}}>{tr('Cancel','Cancelar')}</button></form>}<EditorContent editor={editor} className="richContent"/></div>;
 }
