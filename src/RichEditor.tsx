@@ -19,7 +19,7 @@ export function safeHtml(html:string){
  return doc.body.innerHTML;
 }
 const LocalImage=Image.extend({parseHTML(){return [{tag:'img[src]',getAttrs:node=>typeof node!=='string'&&imagePattern.test(node.getAttribute('src')||'')?null:false}];}}).configure({allowBase64:true});
-async function imageData(file:File):Promise<string>{
+export async function imageData(file:File):Promise<string>{
  if(!/^image\/(png|jpeg|webp|gif)$/.test(file.type)||file.size>15*1024*1024)throw new Error('Choose a PNG, JPEG, WebP or GIF under 15 MB.');
  const url=URL.createObjectURL(file);try{
  const img=new window.Image();img.src=url;await img.decode();

@@ -1,7 +1,7 @@
 import {marked} from 'marked';
-export type View='all'|'today'|'pinned'|'archive'|'trash';
+export type View='all'|'today'|'pinned'|'archive'|'trash'|'favorites'|'recent';
 export type Folder={id:string;name:string;parentId?:string};
-export type Note={id:string;title:string;body:string;html:string;folderId:string;tags:string[];pinned:boolean;archived:boolean;deleted:boolean;due:string;created:string;updated:string;color:string};
+export type Note={id:string;title:string;body:string;html:string;folderId:string;tags:string[];pinned:boolean;favorite?:boolean;archived:boolean;deleted:boolean;due:string;created:string;updated:string;color:string};
 export type Workspace={version:3;notes:Note[];folders:Folder[];theme:'dark'|'light'|'system';lang:'en'|'es'};
 export const empty:Workspace={version:3,notes:[],folders:[],theme:'system',lang:'en'};
 export function escapeHtml(s:string){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
@@ -14,7 +14,7 @@ function legacyHtml(body:string,kind:string){
 }
 export function newNote(body='',folderId=''):Note{const now=new Date().toISOString();return {id:crypto.randomUUID(),title:'',body,html:textHtml(body),folderId,tags:[],pinned:false,archived:false,deleted:false,due:'',created:now,updated:now,color:''};}
 export function localDay(d=new Date()){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
-export function filterNotes(notes:Note[],view:View,query='',tag='',day=localDay(),folder=''):Note[]{const q=query.trim().toLocaleLowerCase();return notes.filter(n=>(view==='trash'?n.deleted:!n.deleted&&(view==='archive'?n.archived:!n.archived&&(view==='pinned'?n.pinned:view==='today'?!!n.due&&n.due<=day:true)))&&(!folder||n.folderId===folder)&&(!tag||n.tags.includes(tag))&&(!q||[n.title,n.body,...n.tags].join(' ').toLocaleLowerCase().includes(q))).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.updated.localeCompare(a.updated));}
+export function filterNotes(notes:Note[],view:View,query='',tag='',day=localDay(),folder=''):Note[]{const q=query.trim().toLocaleLowerCase();return notes.filter(n=>(view==='trash'?n.deleted:!n.deleted&&(view==='archive'?n.archived:!n.archived&&(view==='pinned'?n.pinned:view==='favorites'?!!n.favorite:view==='recent'?Date.now()-Date.parse(n.updated)<=7*86400000:view==='today'?!!n.due&&n.due<=day:true)))&&(!folder||n.folderId===folder)&&(!tag||n.tags.includes(tag))&&(!q||[n.title,n.body,...n.tags].join(' ').toLocaleLowerCase().includes(q))).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.updated.localeCompare(a.updated));}
 export function normalizeTags(s:string){return [...new Set(s.split(',').map(t=>t.trim()).filter(Boolean))].slice(0,30);}
 export function normalizeWorkspace(x:unknown):Workspace{
  if(!x||typeof x!=='object')throw new Error('Invalid workspace');
