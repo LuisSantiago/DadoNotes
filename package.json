@@ -1,6 +1,6 @@
 {
   "name": "dadonotes",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -25,7 +25,8 @@
     "@tiptap/extension-link": "^2.11.5",
     "@tiptap/extension-placeholder": "^2.11.5",
     "dompurify": "^3.2.6",
-    "marked": "^15.0.7"
+    "marked": "^15.0.7",
+    "@tanstack/react-virtual": "^3.13.12"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0",

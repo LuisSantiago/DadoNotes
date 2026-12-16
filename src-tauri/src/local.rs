@@ -1,31 +1,69 @@
 use base64::{engine::general_purpose::STANDARD,Engine};
-use std::{fs,process::Command,path::Path};
+use std::{fs,process::{Command,Stdio},path::Path,time::{Duration,Instant}};
 use tauri::{AppHandle,Manager};
+#[cfg(target_os="linux")]
 fn available(name:&str)->bool{std::env::var_os("PATH").map(|p|std::env::split_paths(&p).any(|d|d.join(name).is_file())).unwrap_or(false)}
+fn run(mut cmd:Command)->Result<bool,String>{
+ cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+ #[cfg(target_os="windows")] {use std::os::windows::process::CommandExt;cmd.creation_flags(0x08000000);}
+ let mut child=cmd.spawn().map_err(|e|format!("Screenshot tool could not start: {e}"))?;let start=Instant::now();
+ loop{match child.try_wait(){Ok(Some(status))=>return Ok(status.success()),Ok(None)=>{},Err(e)=>{let _=child.kill();let _=child.wait();return Err(e.to_string());}}if start.elapsed()>Duration::from_secs(180){let _=child.kill();let _=child.wait();return Err("Screenshot timed out".into());}std::thread::sleep(Duration::from_millis(75));}
+}
+#[cfg(target_os="linux")]
+fn capture_command(path:&Path)->Result<bool,String>{
+ let desktop=std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_lowercase();let wayland=std::env::var_os("WAYLAND_DISPLAY").is_some();
+ if desktop.contains("kde")&&available("spectacle"){let mut c=Command::new("spectacle");c.args(["-r","-b","-n","-o"]).arg(path);return run(c)}
+ if desktop.contains("gnome")&&available("gnome-screenshot"){let mut c=Command::new("gnome-screenshot");c.args(["-a","-f"]).arg(path);return run(c)}
+ if wayland&&available("grim")&&available("slurp"){
+  let area_path=path.with_extension("region");let mut selector=Command::new("sh");selector.arg("-c").arg("slurp > \"$1\"").arg("dadonotes").arg(&area_path);if !run(selector)?{return Ok(false)}
+  let area=fs::read_to_string(area_path).map_err(|e|e.to_string())?;let area=area.trim();if area.len()>128||!area.chars().all(|c|c.is_ascii_digit()||matches!(c,'-'|','|' '|'x')){return Err("Invalid screenshot region".into())}
+  let mut c=Command::new("grim");c.arg("-g").arg(area).arg(path);return run(c)
+ }
+ if available("xfce4-screenshooter"){let mut c=Command::new("xfce4-screenshooter");c.args(["-r","-s"]).arg(path);return run(c)}
+ if available("gnome-screenshot"){let mut c=Command::new("gnome-screenshot");c.args(["-a","-f"]).arg(path);return run(c)}
+ if !wayland&&available("import"){let mut c=Command::new("import");c.arg(path);return run(c)}
+ Err("No compatible screenshot tool. Use your system screenshot shortcut, then paste into a note.".into())
+}
+#[cfg(target_os="macos")]
+fn capture_command(path:&Path)->Result<bool,String>{let mut c=Command::new("/usr/sbin/screencapture");c.args(["-i","-s","-x","-t","png"]).arg(path);run(c)}
+#[cfg(target_os="windows")]
+fn capture_command(path:&Path)->Result<bool,String>{
+ let script=r#"
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public class DadoDpi { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }'
+[DadoDpi]::SetProcessDPIAware() | Out-Null
+$b=[System.Windows.Forms.SystemInformation]::VirtualScreen
+if($b.Width -le 0 -or $b.Height -le 0 -or ([long]$b.Width*$b.Height) -gt 100000000){exit 2}
+$bitmap=New-Object System.Drawing.Bitmap($b.Width,$b.Height)
+$g=[System.Drawing.Graphics]::FromImage($bitmap);$g.CopyFromScreen($b.X,$b.Y,0,0,$b.Size);$g.Dispose()
+$form=New-Object System.Windows.Forms.Form
+$form.FormBorderStyle='None';$form.StartPosition='Manual';$form.Bounds=$b;$form.TopMost=$true;$form.ShowInTaskbar=$false;$form.KeyPreview=$true;$form.BackgroundImage=$bitmap;$form.BackgroundImageLayout='None';$form.Cursor=[System.Windows.Forms.Cursors]::Cross
+$script:start=$null;$script:rect=[System.Drawing.Rectangle]::Empty;$script:ok=$false
+$form.Add_MouseDown({param($s,$e) if($e.Button -eq 'Left'){$script:start=$e.Location}})
+$form.Add_MouseMove({param($s,$e) if($null -ne $script:start){$x=[Math]::Min($script:start.X,$e.X);$y=[Math]::Min($script:start.Y,$e.Y);$script:rect=New-Object System.Drawing.Rectangle($x,$y,[Math]::Abs($e.X-$script:start.X),[Math]::Abs($e.Y-$script:start.Y));$form.Invalidate()}})
+$form.Add_Paint({param($s,$e) if($script:rect.Width -gt 0){$p=New-Object System.Drawing.Pen([System.Drawing.Color]::DodgerBlue,2);$e.Graphics.DrawRectangle($p,$script:rect);$p.Dispose()}})
+$form.Add_MouseUp({param($s,$e) if($script:rect.Width -gt 2 -and $script:rect.Height -gt 2){$script:ok=$true};$form.Close()})
+$form.Add_KeyDown({param($s,$e) if($e.KeyCode -eq 'Escape'){$form.Close()}})
+[void]$form.ShowDialog()
+if($script:ok){$r=[System.Drawing.Rectangle]::Intersect($script:rect,(New-Object System.Drawing.Rectangle(0,0,$bitmap.Width,$bitmap.Height)));if($r.Width -gt 2 -and $r.Height -gt 2){$crop=$bitmap.Clone($r,$bitmap.PixelFormat);$crop.Save($env:DADONOTES_CAPTURE,[System.Drawing.Imaging.ImageFormat]::Png);$crop.Dispose()}}
+$form.Dispose();$bitmap.Dispose()
+"#;
+ let mut c=Command::new("powershell.exe");c.args(["-NoProfile","-NonInteractive","-STA","-Command",script]).env("DADONOTES_CAPTURE",path);run(c)
+}
 fn capture(path:&Path)->Result<Option<String>,String>{
- let desktop=std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_lowercase();
- let wayland=std::env::var_os("WAYLAND_DISPLAY").is_some();
- let mut cmd=if desktop.contains("kde")&&available("spectacle"){let mut c=Command::new("spectacle");c.args(["-r","-b","-n","-o"]).arg(path);c}
- else if desktop.contains("gnome")&&available("gnome-screenshot"){let mut c=Command::new("gnome-screenshot");c.args(["-a","-f"]).arg(path);c}
- else if available("grim")&&available("slurp")&&wayland{let area=Command::new("slurp").output().map_err(|e|e.to_string())?;if !area.status.success(){return Ok(None)}let mut c=Command::new("grim");c.arg("-g").arg(String::from_utf8_lossy(&area.stdout).trim()).arg(path);c}
- else if available("xfce4-screenshooter"){let mut c=Command::new("xfce4-screenshooter");c.args(["-r","-s"]).arg(path);c}
- else if available("gnome-screenshot"){let mut c=Command::new("gnome-screenshot");c.args(["-a","-f"]).arg(path);c}
- else if !wayland&&available("import"){let mut c=Command::new("import");c.arg(path);c}
- else{return Err("No compatible region capture tool. Install gnome-screenshot, spectacle, xfce4-screenshooter or grim + slurp for your desktop.".into())};
- let status=cmd.status().map_err(|e|e.to_string())?;
- if !status.success()||!path.is_file(){return Ok(None)}
+ let success=capture_command(path)?;if !success{return Err("Screenshot cancelled or system capture tool failed. You can paste a screenshot instead.".into())}if !path.is_file(){return Ok(None)}
  let size=fs::metadata(path).map_err(|e|e.to_string())?.len();if size==0{return Ok(None)}if size>15*1024*1024{return Err("Screenshot exceeds 15 MB; select a smaller region.".into())}
- let bytes=fs::read(path).map_err(|e|e.to_string())?;
- if !bytes.starts_with(b"\x89PNG\r\n\x1a\n"){return Err("Capture was not a PNG image".into())}
- Ok(Some(format!("data:image/png;base64,{}",STANDARD.encode(bytes))))
+ let bytes=fs::read(path).map_err(|e|e.to_string())?;if !bytes.starts_with(b"\x89PNG\r\n\x1a\n"){return Err("Capture was not a PNG image".into())}Ok(Some(format!("data:image/png;base64,{}",STANDARD.encode(bytes))))
 }
 #[tauri::command]
 pub async fn capture_region(app:AppHandle)->Result<Option<String>,String>{
  let w=app.get_webview_window("main").ok_or("Window unavailable")?;
- let visible=w.is_visible().unwrap_or(false);w.hide().map_err(|e|e.to_string())?;
- let result=tauri::async_runtime::spawn_blocking(move||{std::thread::sleep(std::time::Duration::from_millis(300));let dir=tempfile::tempdir().map_err(|e|e.to_string())?;capture(&dir.path().join("capture.png"))}).await.map_err(|_|"Capture worker failed".to_string());
- if visible||!matches!(&result,Ok(Ok(None))){let _=w.show();let _=w.unminimize();let _=w.set_focus();}
- result?
+ // Do not hide the window: a failed or cancelled OS capture must never make the app disappear.
+ // Minimize a visible window, then restore it on every outcome.
+ if w.is_visible().unwrap_or(false){let _=w.minimize();}
+ let result=tauri::async_runtime::spawn_blocking(move||{std::thread::sleep(Duration::from_millis(350));let dir=tempfile::tempdir().map_err(|e|e.to_string())?;capture(&dir.path().join("capture.png"))}).await.map_err(|_|"Capture worker failed".to_string());
+ let _=w.show();let _=w.unminimize();let _=w.set_focus();result?
 }
 #[tauri::command]
 pub async fn export_local(data:String,encrypted:bool)->Result<bool,String>{

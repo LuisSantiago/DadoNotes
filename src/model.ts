@@ -1,8 +1,10 @@
 import {marked} from 'marked';
+import type {Language} from './i18n';
+const languageCodes=['en','es','pt','fr','de','zh','hi','ar','ru','ja','id','bn'];
 export type View='all'|'today'|'pinned'|'archive'|'trash'|'favorites'|'recent';
 export type Folder={id:string;name:string;parentId?:string};
 export type Note={id:string;title:string;body:string;html:string;folderId:string;tags:string[];pinned:boolean;favorite?:boolean;archived:boolean;deleted:boolean;due:string;created:string;updated:string;color:string};
-export type Workspace={version:3;notes:Note[];folders:Folder[];theme:'dark'|'light'|'system';lang:'en'|'es'};
+export type Workspace={version:3;notes:Note[];folders:Folder[];theme:'dark'|'light'|'system';lang:Language;iconMode?:'icons'|'labels'};
 export const empty:Workspace={version:3,notes:[],folders:[],theme:'system',lang:'en'};
 export function escapeHtml(s:string){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 export function textHtml(s:string){return s.split('\n').map(l=>'<p>'+escapeHtml(l)+'</p>').join('');}
@@ -14,12 +16,14 @@ function legacyHtml(body:string,kind:string){
 }
 export function newNote(body='',folderId=''):Note{const now=new Date().toISOString();return {id:crypto.randomUUID(),title:'',body,html:textHtml(body),folderId,tags:[],pinned:false,archived:false,deleted:false,due:'',created:now,updated:now,color:''};}
 export function localDay(d=new Date()){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
-export function filterNotes(notes:Note[],view:View,query='',tag='',day=localDay(),folder=''):Note[]{const q=query.trim().toLocaleLowerCase();return notes.filter(n=>(view==='trash'?n.deleted:!n.deleted&&(view==='archive'?n.archived:!n.archived&&(view==='pinned'?n.pinned:view==='favorites'?!!n.favorite:view==='recent'?Date.now()-Date.parse(n.updated)<=7*86400000:view==='today'?!!n.due&&n.due<=day:true)))&&(!folder||n.folderId===folder)&&(!tag||n.tags.includes(tag))&&(!q||[n.title,n.body,...n.tags].join(' ').toLocaleLowerCase().includes(q))).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.updated.localeCompare(a.updated));}
+const searchCache=new WeakMap<Note,string>();
+export function searchText(n:Note){let value=searchCache.get(n);if(value===undefined){value=[n.title,n.body,...n.tags].join(' ').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase();searchCache.set(n,value);}return value;}
+export function filterNotes(notes:Note[],view:View,query='',tag='',day=localDay(),folder=''):Note[]{const q=query.trim().normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase();return notes.filter(n=>(view==='trash'?n.deleted:!n.deleted&&(view==='archive'?n.archived:!n.archived&&(view==='pinned'?n.pinned:view==='favorites'?!!n.favorite:view==='recent'?Date.now()-Date.parse(n.updated)<=7*86400000:view==='today'?!!n.due&&n.due<=day:true)))&&(!folder||n.folderId===folder)&&(!tag||n.tags.includes(tag))&&(!q||q.split(/\s+/).every(term=>searchText(n).includes(term)))).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.updated.localeCompare(a.updated));}
 export function normalizeTags(s:string){return [...new Set(s.split(',').map(t=>t.trim()).filter(Boolean))].slice(0,30);}
 export function normalizeWorkspace(x:unknown):Workspace{
  if(!x||typeof x!=='object')throw new Error('Invalid workspace');
  const w=x as Record<string,unknown>;
- if((w.version!==1&&w.version!==2&&w.version!==3)||!['dark','light','system'].includes(String(w.theme))||!['en','es'].includes(String(w.lang))||!Array.isArray(w.notes))throw new Error('Invalid workspace version or settings');
+ if((w.version!==1&&w.version!==2&&w.version!==3)||!['dark','light','system'].includes(String(w.theme))||!languageCodes.includes(String(w.lang))||!Array.isArray(w.notes))throw new Error('Invalid workspace version or settings');
  const folders:Folder[]=w.version===1?[]:(Array.isArray(w.folders)?w.folders.map(f=>{if(!f||typeof f.id!=='string'||!f.id||typeof f.name!=='string'||!f.name.trim())throw new Error('Invalid folder');if(f.parentId!==undefined&&typeof f.parentId!=='string')throw new Error('Invalid folder parent');return {id:f.id,name:f.name,parentId:f.parentId||''};}):(()=>{throw new Error('Invalid folders');})());
  if(new Set(folders.map(f=>f.id)).size!==folders.length)throw new Error('Duplicate folder ID');
  const ids=new Set(folders.map(f=>f.id));
@@ -31,7 +35,7 @@ export function normalizeWorkspace(x:unknown):Workspace{
   const {kind,...rest}=n;return {...rest,html:w.version===1?legacyHtml(n.body,kind):n.html,folderId:w.version===1?'':n.folderId} as Note;
  });
  if(new Set(notes.map(n=>n.id)).size!==notes.length)throw new Error('Duplicate note ID');
- return {version:3,notes,folders,theme:w.theme as Workspace['theme'],lang:w.lang as Workspace['lang']};
+ return {version:3,notes,folders,theme:w.theme as Workspace['theme'],lang:w.lang as Workspace['lang'],iconMode:w.iconMode==='labels'?'labels':'icons'};
 }
 export function validWorkspace(x:unknown):boolean{try{normalizeWorkspace(x);return true;}catch{return false;}}
 export function canMoveFolder(folders:Folder[],id:string,parentId:string):boolean{

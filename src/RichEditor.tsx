@@ -3,7 +3,8 @@ import {EditorContent,useEditor,type Editor} from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Image from '@tiptap/extension-image';
 import TaskList from '@tiptap/extension-task-list';
-import TaskItem from '@tiptap/extension-task-item';
+import {draggableTask} from './TaskDrag';
+import {translate,type Language} from './i18n';
 import Underline from '@tiptap/extension-underline';
 import Link from '@tiptap/extension-link';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -28,16 +29,16 @@ export async function imageData(file:File):Promise<string>{
  if(!imagePattern.test(data)||data.length>2_000_000)throw new Error('Image is too large after compression');return data;
  }finally{URL.revokeObjectURL(url);}
 }
-type Props={html:string;lang:'en'|'es';readOnly:boolean;onChange:(html:string,plain:string)=>void;onError:(s:string)=>void};
-export default function RichEditor({html,lang,readOnly,onChange,onError}:Props){
+type Props={html:string;lang:Language;iconMode?:'icons'|'labels';readOnly:boolean;onChange:(html:string,plain:string)=>void;onError:(s:string)=>void};
+export default function RichEditor({html,lang,iconMode='icons',readOnly,onChange,onError}:Props){
  const input=useRef<HTMLInputElement>(null),editorRef=useRef<Editor|null>(null),latest=useRef({onChange,onError,readOnly});latest.current={onChange,onError,readOnly};
  const [linkOpen,setLinkOpen]=useState(false),[linkUrl,setLinkUrl]=useState('');
- const es=lang==='es',tr=(a:string,b:string)=>es?b:a;
+ const tr=(a:string,b:string)=>translate(lang,a,b);
  async function insert(files:File[],ed:Editor|null){if(!ed||ed.isDestroyed||latest.current.readOnly)return;for(const file of files){try{const src=await imageData(file);if(ed.isDestroyed||latest.current.readOnly)return;ed.chain().focus().setImage({src,alt:file.name.slice(0,120)}).run();}catch(e){latest.current.onError(String(e));}}}
- const editor=useEditor({extensions:[StarterKit.configure({heading:{levels:[1,2,3]}}),Underline,TaskList,TaskItem.configure({nested:true}),LocalImage,Link.configure({openOnClick:false,autolink:false,protocols:['http','https','mailto']}),Placeholder.configure({placeholder:tr('Start writing…','Empieza a escribir…')})],content:safeHtml(html),editable:!readOnly,editorProps:{attributes:{class:'richDocument','aria-label':tr('Note description','Descripción de la nota')},transformPastedHTML:safeHtml,handlePaste:(_view,event)=>{const files=Array.from(event.clipboardData?.files||[]).filter(f=>f.type.startsWith('image/'));if(!files.length)return false;event.preventDefault();void insert(files,editorRef.current);return true;},handleDrop:(_view,event,_slice,moved)=>{if(moved)return false;const files=Array.from(event.dataTransfer?.files||[]).filter(f=>f.type.startsWith('image/'));if(!files.length)return false;event.preventDefault();void insert(files,editorRef.current);return true;}},onUpdate:({editor})=>latest.current.onChange(editor.getHTML(),editor.getText({blockSeparator:'\n'}))},[readOnly,lang]);
+ const editor=useEditor({extensions:[StarterKit.configure({heading:{levels:[1,2,3]}}),Underline,TaskList,draggableTask(lang),LocalImage,Link.configure({openOnClick:false,autolink:false,protocols:['http','https','mailto']}),Placeholder.configure({placeholder:tr('Start writing…','Empieza a escribir…')})],content:safeHtml(html),editable:!readOnly,editorProps:{attributes:{class:'richDocument','aria-label':tr('Note description','Descripción de la nota')},transformPastedHTML:safeHtml,handlePaste:(_view,event)=>{const files=Array.from(event.clipboardData?.files||[]).filter(f=>f.type.startsWith('image/'));if(!files.length)return false;event.preventDefault();void insert(files,editorRef.current);return true;},handleDrop:(_view,event,_slice,moved)=>{if(moved)return false;const files=Array.from(event.dataTransfer?.files||[]).filter(f=>f.type.startsWith('image/'));if(!files.length)return false;event.preventDefault();void insert(files,editorRef.current);return true;}},onUpdate:({editor})=>latest.current.onChange(editor.getHTML(),editor.getText({blockSeparator:'\n'}))},[readOnly,lang]);
  editorRef.current=editor;
  if(!editor)return null;
- const tool=(label:string,I:typeof Bold,run:()=>void,active=false,disabled=false)=><button type="button" className={'icon '+(active?'active':'')} aria-label={label} title={label} disabled={disabled} onMouseDown={e=>e.preventDefault()} onClick={run}><I size={16}/></button>;
+ const tool=(label:string,I:typeof Bold,run:()=>void,active=false,disabled=false)=><button type="button" className={'icon '+(active?'active':'')} aria-label={label} title={label} data-tip={label} disabled={disabled} onMouseDown={e=>e.preventDefault()} onClick={run}><I size={16}/>{iconMode==='labels'&&<span>{label}</span>}</button>;
  const link=()=>{setLinkUrl(editor.getAttributes('link').href||'');setLinkOpen(true);};
  const applyLink=()=>{const url=linkUrl.trim();if(url&&!/^(https?:\/\/|mailto:)/i.test(url)){latest.current.onError(tr('Use an HTTP, HTTPS or mailto address.','Usa una dirección HTTP, HTTPS o mailto.'));return;}const command=editor.chain().focus().extendMarkRange('link');if(url)command.setLink({href:url}).run();else command.unsetLink().run();setLinkOpen(false);};
  return <div className="richEditor">{!readOnly&&<div className="richToolbar" role="toolbar" aria-label={tr('Formatting','Formato')}>

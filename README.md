@@ -1,19 +1,17 @@
-# DadoNotes
-Local-first rich notes for Linux, part of the Dado suite.
+# DadoNotes 0.5.0 preview
 
-[Linux DEB](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.4.0-preview/DadoNotes_0.4.0_amd64.deb) · [Linux AppImage](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.4.0-preview/DadoNotes_0.4.0_amd64.AppImage) · [Releases](https://github.com/LuisSantiago/DadoNotes/releases)
+Local-first notes in the Dado suite. Windows x64, macOS Apple Silicon/Intel and Linux x64 (DEB/AppImage). Builds are unsigned previews; keep OS protections enabled.
 
-## Features
-- Rich text, tasks, code blocks, pasted and dropped images, nested folders, tags, pins, favorites and trash.
-- Ctrl-click selects multiple notes; Shift-click selects a range. Drag selection into a folder or root. Batch move, duplicate, delete, restore and undo.
-- Global search, recent notes, concentration mode, autosave and local SQLite image deduplication.
-- Local JSON and encrypted backups with native file dialogs and folder hierarchy preservation. Import merges copies into the chosen destination.
-- Tray menu **Capture screen region** or Ctrl+Alt+S creates a note from a selected region. Escape cancels the native selection. Depending on the desktop, install gnome-screenshot, spectacle, xfce4-screenshooter, grim + slurp (wlroots Wayland), or ImageMagick import (X11). GNOME/KDE Wayland capture and global shortcut support depend on the compositor and installed utilities.
-- Existing shortcut mapping: Ctrl+Alt+C new, Ctrl+Alt+V clipboard, Ctrl+Alt+X copy, Ctrl+Alt+N show; F1 help.
+- Unified rich-text editor, tasks with a small drag grip (or arrow keys focused on the grip), images, folders and subfolders, favorites, batch selection, undo, local encrypted export and import.
+- Virtualized list and card layout, cached accent-insensitive search, color picker and swatches, configurable toolbar labels and native tooltips.
+- Twelve interface language options matching DadoDatabase: English, Spanish, Portuguese, French, German, Simplified Chinese, Hindi, Arabic, Russian, Japanese, Indonesian and Bengali. Some secondary messages and OS dialogs fall back to English.
+- Region screenshot: Linux uses installed desktop capture utilities, macOS uses screencapture (grant Screen Recording permission), Windows uses a native PowerShell/WinForms selection overlay. The app restores its window even on capture failure. If unavailable, use your OS screenshot shortcut and paste the image. Wayland global shortcuts and native capture vary by compositor. Real desktop testing is required.
+- SQLite local storage and rotating local snapshots; optional encrypted export. Google Drive is not enabled in the current local-only architecture.
+
+## Downloads
+
+The workflow publishes the six installers and SHA256SUMS.txt only after all build jobs succeed. [Releases](https://github.com/LuisSantiago/DadoNotes/releases). Private repository access required.
 
 ## Build
-Linux x86_64 only in CI. Install the Tauri Linux prerequisites from the workflow, run npm install, npm run tauri -- icon app-icon.svg, npm test and npm run tauri -- build --bundles deb,appimage. Preview artifacts are unsigned. No Google Drive account or OAuth setup is required.
 
-[Local backup guide](docs/backup.md) · [Privacy](docs/privacy.md)
-
-Automatic local snapshots keep the last seven daily backups in the application data directory. They are plaintext; use the encrypted export for portable private backups.
+Node 22, Rust stable, Tauri 2 and platform build dependencies. `npm install`, `npm test`, `npm run build`, `npm run tauri -- build`. See the GitHub Actions matrix.
