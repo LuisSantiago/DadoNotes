@@ -47,6 +47,6 @@ fn main(){
   Ok(())
  })
  .on_window_event(|w,event|{if let tauri::WindowEvent::CloseRequested{api,..}=event{api.prevent_close();if w.state::<Runtime>().frontend_ready.load(Ordering::Acquire){let _=w.emit("dado-action","quit");}else{w.app_handle().exit(0);}}})
- .invoke_handler(tauri::generate_handler![suite::suite_build_info,suite::suite_releases,mark_frontend_ready,feedback::feedback_available,feedback::submit_feedback,load_workspace,save_workspace,encrypt_backup,decrypt_backup,copy_text,read_clipboard,shortcut_status,quit_app,local::capture_region,local::export_local,local::import_local])
+ .invoke_handler(tauri::generate_handler![suite::suite_build_info,suite::suite_releases,mark_frontend_ready,feedback::feedback_available,feedback::submit_feedback,load_workspace,save_workspace,encrypt_backup,decrypt_backup,copy_text,read_clipboard,shortcut_status,quit_app,local::capture_region,local::export_local,local::import_local,local::import_documents,local::export_document])
  .run(tauri::generate_context!()).expect("DadoNotes startup failed");
 }

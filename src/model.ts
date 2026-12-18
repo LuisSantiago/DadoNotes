@@ -3,7 +3,8 @@ import type {Language} from './i18n';
 const languageCodes=['en','es','pt','fr','de','zh','hi','ar','ru','ja','id','bn'];
 export type View='all'|'today'|'pinned'|'archive'|'trash'|'favorites'|'recent';
 export type Folder={id:string;name:string;parentId?:string};
-export type Note={id:string;title:string;body:string;html:string;folderId:string;tags:string[];pinned:boolean;favorite?:boolean;archived:boolean;deleted:boolean;due:string;created:string;updated:string;color:string};
+export type NoteVersion={title:string;body:string;html:string;at:string};
+export type Note={id:string;title:string;body:string;html:string;folderId:string;tags:string[];pinned:boolean;favorite?:boolean;archived:boolean;deleted:boolean;due:string;created:string;updated:string;color:string;history?:NoteVersion[]};
 export type Workspace={version:3;notes:Note[];folders:Folder[];theme:'dark'|'light'|'system';lang:Language;iconMode?:'icons'|'labels'};
 export const empty:Workspace={version:3,notes:[],folders:[],theme:'system',lang:'en'};
 export function escapeHtml(s:string){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
@@ -32,7 +33,7 @@ export function normalizeWorkspace(x:unknown):Workspace{
   if(!n||typeof n!=='object'||!['id','title','body','due','created','updated','color'].every(k=>typeof n[k]==='string')||!n.id||!['pinned','archived','deleted'].every(k=>typeof n[k]==='boolean')||!Array.isArray(n.tags)||!n.tags.every((t:unknown)=>typeof t==='string'))throw new Error('Invalid note');
   if(w.version!==1&&(typeof n.html!=='string'||typeof n.folderId!=='string'||(n.folderId&&!ids.has(n.folderId))))throw new Error('Invalid note document or folder');
   if(w.version===1&&!['text','markdown','checklist','code','link'].includes(n.kind))throw new Error('Invalid legacy note');
-  const {kind,...rest}=n;return {...rest,html:w.version===1?legacyHtml(n.body,kind):n.html,folderId:w.version===1?'':n.folderId} as Note;
+  const {kind,...rest}=n;const history=Array.isArray(n.history)?n.history.filter((v:any)=>v&&['title','body','html','at'].every(k=>typeof v[k]==='string')&&v.title.length+v.body.length+v.html.length<=65536&&Number.isFinite(Date.parse(v.at))).slice(0,5).map((v:any)=>({title:v.title,body:v.body,html:v.html,at:v.at})):[];return {...rest,history,html:w.version===1?legacyHtml(n.body,kind):n.html,folderId:w.version===1?'':n.folderId} as Note;
  });
  if(new Set(notes.map(n=>n.id)).size!==notes.length)throw new Error('Duplicate note ID');
  return {version:3,notes,folders,theme:w.theme as Workspace['theme'],lang:w.lang as Workspace['lang'],iconMode:w.iconMode==='labels'?'labels':'icons'};

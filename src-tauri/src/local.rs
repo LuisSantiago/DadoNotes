@@ -113,3 +113,34 @@ pub fn daily_backup(app:&AppHandle,c:&rusqlite::Connection)->Result<(),String>{
  backups.sort_by_key(|(n,_)|std::cmp::Reverse(*n));
  for (_,path) in backups.into_iter().skip(7){fs::remove_file(path).map_err(|e|e.to_string())?;}Ok(())
 }
+
+#[tauri::command]
+pub async fn import_documents()->Result<Vec<(String,String,bool)>,String>{
+ tauri::async_runtime::spawn_blocking(move||{
+  use std::io::Read;
+  let Some(paths)=rfd::FileDialog::new().add_filter("Text / Markdown",&["txt","md","markdown"]).pick_files() else{return Ok(vec![])};
+  if paths.len()>100{return Err("Select at most 100 files".into());}
+  let mut result=Vec::new();let mut total=0usize;
+  for path in paths{
+   let f=fs::File::open(&path).map_err(|e|e.to_string())?;
+   if !f.metadata().map_err(|e|e.to_string())?.is_file(){return Err("Invalid document".into());}
+   let mut text=String::new();f.take(5*1024*1024+1).read_to_string(&mut text).map_err(|e|e.to_string())?;
+   total+=text.len();if text.len()>5*1024*1024||total>20*1024*1024{return Err("Documents too large".into());}
+   let name=path.file_stem().and_then(|v|v.to_str()).unwrap_or("Imported").to_string();let md=matches!(path.extension().and_then(|v|v.to_str()).map(str::to_ascii_lowercase).as_deref(),Some("md"|"markdown"));
+   result.push((name,text,md));
+  }
+  Ok(result)
+ }).await.map_err(|_|"Import worker failed".to_string())?
+}
+#[tauri::command]
+pub async fn export_document(name:String,data:String,markdown:bool)->Result<bool,String>{
+ tauri::async_runtime::spawn_blocking(move||{
+  use std::io::Write;
+  if data.len()>20*1024*1024{return Err("Document too large".into());}
+  let name:String=name.chars().filter(|c|!c.is_control()&&!matches!(c,'/'|'\\'|':'|'*'|'?'|'"'|'<'|'>'|'|')).take(100).collect();
+  let ext=if markdown{"md"}else{"txt"};let filename=format!("{}.{}",if name.trim().is_empty(){"DadoNotes"}else{&name},ext);
+  let Some(path)=rfd::FileDialog::new().add_filter("Document",&[ext]).set_file_name(filename).save_file() else{return Ok(false)};
+  let mut f=tempfile::NamedTempFile::new_in(path.parent().ok_or("Invalid destination")?).map_err(|e|e.to_string())?;
+  f.write_all(data.as_bytes()).map_err(|e|e.to_string())?;f.as_file().sync_all().map_err(|e|e.to_string())?;f.persist(path).map_err(|e|e.to_string())?;Ok(true)
+ }).await.map_err(|_|"Export worker failed".to_string())?
+}
