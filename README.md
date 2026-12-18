@@ -7,7 +7,7 @@
 A local-first notes app for Windows, macOS and Linux, built with Rust and Tauri.</p>
 
 <p align="center">
-  <a href="https://github.com/LuisSantiago/DadoNotes/releases/tag/v0.5.0-preview"><img alt="Published preview 0.5.0" src="https://img.shields.io/badge/Private%20preview-v0.5.0-2474DD?style=flat-square&logo=github&logoColor=white"></a>
+  <a href="https://github.com/LuisSantiago/DadoNotes/releases/tag/v0.6.0-preview"><img alt="Published preview 0.6.0" src="https://img.shields.io/badge/Private%20preview-v0.6.0-2474DD?style=flat-square&logo=github&logoColor=white"></a>
   <a href="https://github.com/LuisSantiago/DadoNotes/actions/workflows/build.yml"><img alt="Build status" src="https://github.com/LuisSantiago/DadoNotes/actions/workflows/build.yml/badge.svg"></a>
 </p>
 
@@ -18,22 +18,22 @@ A local-first notes app for Windows, macOS and Linux, built with Rust and Tauri.
 
 ## Download
 
-**Current published preview: v0.5.0.** Sign in to GitHub with access to the private repository before downloading.
+**Current published preview: v0.6.0.** Sign in to GitHub with access to the private repository before downloading.
 
 <p>
-  <a href="https://github.com/LuisSantiago/DadoNotes/releases/download/v0.5.0-preview/DadoNotes_0.5.0_x64_en-US.msi"><img alt="Download Windows x64 MSI" src="https://img.shields.io/badge/Windows-MSI%20x64-2474DD?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xIDFoMTB2MTBIMXpNMTMgMWgxMHYxMEgxM3pNMSAxM2gxMHYxMEgxek0xMyAxM2gxMHYxMEgxM3oiLz48L3N2Zz4%3D&logoColor=white"></a>
-  <a href="https://github.com/LuisSantiago/DadoNotes/releases/download/v0.5.0-preview/DadoNotes_0.5.0_x64_portable.zip"><img alt="Download Windows x64 portable ZIP" src="https://img.shields.io/badge/Windows-Portable%20ZIP-4E4E4D?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xIDFoMTB2MTBIMXpNMTMgMWgxMHYxMEgxM3pNMSAxM2gxMHYxMEgxek0xMyAxM2gxMHYxMEgxM3oiLz48L3N2Zz4%3D&logoColor=white"></a>
+  <a href="https://github.com/LuisSantiago/DadoNotes/releases/download/v0.6.0-preview/DadoNotes_0.6.0_x64_en-US.msi"><img alt="Download Windows x64 MSI" src="https://img.shields.io/badge/Windows-MSI%20x64-2474DD?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xIDFoMTB2MTBIMXpNMTMgMWgxMHYxMEgxM3pNMSAxM2gxMHYxMEgxek0xMyAxM2gxMHYxMEgxM3oiLz48L3N2Zz4%3D&logoColor=white"></a>
+  <a href="https://github.com/LuisSantiago/DadoNotes/releases/download/v0.6.0-preview/DadoNotes_0.6.0_x64_portable.zip"><img alt="Download Windows x64 portable ZIP" src="https://img.shields.io/badge/Windows-Portable%20ZIP-4E4E4D?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xIDFoMTB2MTBIMXpNMTMgMWgxMHYxMEgxM3pNMSAxM2gxMHYxMEgxek0xMyAxM2gxMHYxMEgxM3oiLz48L3N2Zz4%3D&logoColor=white"></a>
 </p>
 <p>
-  <a href="https://github.com/LuisSantiago/DadoNotes/releases/download/v0.5.0-preview/DadoNotes_0.5.0_aarch64.dmg"><img alt="Download macOS Apple Silicon DMG" src="https://img.shields.io/badge/macOS-Apple%20Silicon%20DMG-2474DD?style=for-the-badge&logo=apple&logoColor=white"></a>
-  <a href="https://github.com/LuisSantiago/DadoNotes/releases/download/v0.5.0-preview/DadoNotes_0.5.0_x64.dmg"><img alt="Download macOS Intel DMG" src="https://img.shields.io/badge/macOS-Intel%20DMG-4E4E4D?style=for-the-badge&logo=apple&logoColor=white"></a>
+  <a href="https://github.com/LuisSantiago/DadoNotes/releases/download/v0.6.0-preview/DadoNotes_0.6.0_aarch64.dmg"><img alt="Download macOS Apple Silicon DMG" src="https://img.shields.io/badge/macOS-Apple%20Silicon%20DMG-2474DD?style=for-the-badge&logo=apple&logoColor=white"></a>
+  <a href="https://github.com/LuisSantiago/DadoNotes/releases/download/v0.6.0-preview/DadoNotes_0.6.0_x64.dmg"><img alt="Download macOS Intel DMG" src="https://img.shields.io/badge/macOS-Intel%20DMG-4E4E4D?style=for-the-badge&logo=apple&logoColor=white"></a>
 </p>
 <p>
-  <a href="https://github.com/LuisSantiago/DadoNotes/releases/download/v0.5.0-preview/DadoNotes_0.5.0_amd64.AppImage"><img alt="Download Linux x64 AppImage" src="https://img.shields.io/badge/Linux-AppImage%20x64-2474DD?style=for-the-badge&logo=linux&logoColor=white"></a>
-  <a href="https://github.com/LuisSantiago/DadoNotes/releases/download/v0.5.0-preview/DadoNotes_0.5.0_amd64.deb"><img alt="Download Linux x64 DEB" src="https://img.shields.io/badge/Linux-DEB%20x64-4E4E4D?style=for-the-badge&logo=linux&logoColor=white"></a>
+  <a href="https://github.com/LuisSantiago/DadoNotes/releases/download/v0.6.0-preview/DadoNotes_0.6.0_amd64.AppImage"><img alt="Download Linux x64 AppImage" src="https://img.shields.io/badge/Linux-AppImage%20x64-2474DD?style=for-the-badge&logo=linux&logoColor=white"></a>
+  <a href="https://github.com/LuisSantiago/DadoNotes/releases/download/v0.6.0-preview/DadoNotes_0.6.0_amd64.deb"><img alt="Download Linux x64 DEB" src="https://img.shields.io/badge/Linux-DEB%20x64-4E4E4D?style=for-the-badge&logo=linux&logoColor=white"></a>
 </p>
 
-[Verify SHA-256 checksums](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.5.0-preview/SHA256SUMS.txt) · [Other versions and release notes](https://github.com/LuisSantiago/DadoNotes/releases)
+[Verify SHA-256 checksums](https://github.com/LuisSantiago/DadoNotes/releases/download/v0.6.0-preview/SHA256SUMS.txt) · [Other versions and release notes](https://github.com/LuisSantiago/DadoNotes/releases)
 
 This is an unsigned preview. Keep OS protections enabled. The features below describe the published preview unless marked otherwise.
 
@@ -76,20 +76,24 @@ npm run tauri -- dev
 
 Run `npm test` and `npm run build` for frontend checks. Build installers with `npm run tauri -- build`. Platform setup and release packaging are defined in the [build workflow](.github/workflows/build.yml).
 
+## Dado Suite
+
+[DadoDatabase](https://github.com/LuisSantiago/DadoDatabase) · [DadoPass](https://github.com/LuisSantiago/DadoPass)
+
 ## Feedback and support
 
 [Report an issue](https://github.com/LuisSantiago/DadoNotes/issues) (GitHub repository access required) · [Dado Estudio](https://www.dadoestudio.com/)
 
 ## Changelog
 
-### 0.6.0 — On main; no published installers yet
+### 0.6.0 — Published preview
 
 - Optional localized startup welcome, tips and a separate manual update dialog.
 - Meeting, daily planning and checklist templates; title/date/modified/due-date sorting; word and task counts; search within the current view.
 - Import multiple TXT/Markdown files and export individual notes as TXT or Markdown. Rich-text conversion to Markdown is best-effort; these exports are plaintext.
 - Restore, save or clear up to five local revisions per small note (64 KiB per checkpoint). Revisions are included in workspace data and backups, not independently encrypted.
 
-### 0.5.0 — Published preview
+### 0.5.0 — Previous preview
 
 - Virtualized notes, quicker search, compact task drag controls and region capture on supported desktops.
 - Local backup and import/export, with optional encryption for manual export.
