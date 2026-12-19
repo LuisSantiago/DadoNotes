@@ -3,11 +3,14 @@ use std::{fs,process::{Command,Stdio},path::Path,time::{Duration,Instant}};
 use tauri::{AppHandle,Manager};
 #[cfg(target_os="linux")]
 fn available(name:&str)->bool{std::env::var_os("PATH").map(|p|std::env::split_paths(&p).any(|d|d.join(name).is_file())).unwrap_or(false)}
+#[cfg(not(target_os="windows"))]
 fn run(mut cmd:Command)->Result<bool,String>{
  cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
- #[cfg(target_os="windows")] {use std::os::windows::process::CommandExt;cmd.creation_flags(0x08000000);}
+ run_capture_process(cmd).map(|status|status.success())
+}
+fn run_capture_process(mut cmd:Command)->Result<std::process::ExitStatus,String>{
  let mut child=cmd.spawn().map_err(|e|format!("Screenshot tool could not start: {e}"))?;let start=Instant::now();
- loop{match child.try_wait(){Ok(Some(status))=>return Ok(status.success()),Ok(None)=>{},Err(e)=>{let _=child.kill();let _=child.wait();return Err(e.to_string());}}if start.elapsed()>Duration::from_secs(180){let _=child.kill();let _=child.wait();return Err("Screenshot timed out".into());}std::thread::sleep(Duration::from_millis(75));}
+ loop{match child.try_wait(){Ok(Some(status))=>return Ok(status),Ok(None)=>{},Err(e)=>{let _=child.kill();let _=child.wait();return Err(e.to_string());}}if start.elapsed()>Duration::from_secs(180){let _=child.kill();let _=child.wait();return Err("Screenshot timed out".into());}std::thread::sleep(Duration::from_millis(75));}
 }
 #[cfg(target_os="linux")]
 fn capture_command(path:&Path)->Result<bool,String>{
@@ -27,33 +30,59 @@ fn capture_command(path:&Path)->Result<bool,String>{
 #[cfg(target_os="macos")]
 fn capture_command(path:&Path)->Result<bool,String>{let mut c=Command::new("/usr/sbin/screencapture");c.args(["-i","-s","-x","-t","png"]).arg(path);run(c)}
 #[cfg(target_os="windows")]
-fn capture_command(path:&Path)->Result<bool,String>{
- let script=r#"
-Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName System.Drawing
-Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public class DadoDpi { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }'
-[DadoDpi]::SetProcessDPIAware() | Out-Null
-$b=[System.Windows.Forms.SystemInformation]::VirtualScreen
-if($b.Width -le 0 -or $b.Height -le 0 -or ([long]$b.Width*$b.Height) -gt 100000000){exit 2}
-$bitmap=New-Object System.Drawing.Bitmap($b.Width,$b.Height)
-$g=[System.Drawing.Graphics]::FromImage($bitmap);$g.CopyFromScreen($b.X,$b.Y,0,0,$b.Size);$g.Dispose()
-$form=New-Object System.Windows.Forms.Form
-$form.FormBorderStyle='None';$form.StartPosition='Manual';$form.Bounds=$b;$form.TopMost=$true;$form.ShowInTaskbar=$false;$form.KeyPreview=$true;$form.BackgroundImage=$bitmap;$form.BackgroundImageLayout='None';$form.Cursor=[System.Windows.Forms.Cursors]::Cross
-$script:start=$null;$script:rect=[System.Drawing.Rectangle]::Empty;$script:ok=$false
-$form.Add_MouseDown({param($s,$e) if($e.Button -eq 'Left'){$script:start=$e.Location}})
-$form.Add_MouseMove({param($s,$e) if($null -ne $script:start){$x=[Math]::Min($script:start.X,$e.X);$y=[Math]::Min($script:start.Y,$e.Y);$script:rect=New-Object System.Drawing.Rectangle($x,$y,[Math]::Abs($e.X-$script:start.X),[Math]::Abs($e.Y-$script:start.Y));$form.Invalidate()}})
-$form.Add_Paint({param($s,$e) if($script:rect.Width -gt 0){$p=New-Object System.Drawing.Pen([System.Drawing.Color]::DodgerBlue,2);$e.Graphics.DrawRectangle($p,$script:rect);$p.Dispose()}})
-$form.Add_MouseUp({param($s,$e) if($script:rect.Width -gt 2 -and $script:rect.Height -gt 2){$script:ok=$true};$form.Close()})
-$form.Add_KeyDown({param($s,$e) if($e.KeyCode -eq 'Escape'){$form.Close()}})
-[void]$form.ShowDialog()
-if($script:ok){$r=[System.Drawing.Rectangle]::Intersect($script:rect,(New-Object System.Drawing.Rectangle(0,0,$bitmap.Width,$bitmap.Height)));if($r.Width -gt 2 -and $r.Height -gt 2){$crop=$bitmap.Clone($r,$bitmap.PixelFormat);$crop.Save($env:DADONOTES_CAPTURE,[System.Drawing.Imaging.ImageFormat]::Png);$crop.Dispose()}}
-$form.Dispose();$bitmap.Dispose()
-"#;
- let mut c=Command::new("powershell.exe");c.args(["-NoProfile","-NonInteractive","-STA","-Command",script]).env("DADONOTES_CAPTURE",path);run(c)
+fn windows_capture(path:&Path,self_test:bool)->Result<bool,String>{
+ use std::{io::Read, os::windows::process::CommandExt};
+ use std::path::PathBuf;
+ // Windows PowerShell expects UTF-16LE for EncodedCommand. Passing the fixed,
+ // embedded script this way avoids -Command's extra command-line quote parsing.
+ let script=include_str!("capture_windows.ps1");
+ let encoded=STANDARD.encode(script.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>());
+ let system_root=std::env::var_os("SystemRoot").map(PathBuf::from).ok_or("Windows system directory unavailable")?;
+ let powershell=system_root.join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+ let diagnostics=tempfile::tempfile().map_err(|e|e.to_string())?;
+ let mut c=Command::new(powershell);
+ c.creation_flags(0x08000000)
+  .args(["-NoLogo","-NoProfile","-NonInteractive","-STA","-EncodedCommand"])
+  .arg(encoded)
+  .env("DADONOTES_CAPTURE",path)
+  .env_remove("DADONOTES_CAPTURE_SELF_TEST")
+  .stdin(Stdio::null()).stdout(Stdio::null())
+  .stderr(diagnostics.try_clone().map_err(|e|e.to_string())?);
+ if self_test {c.env("DADONOTES_CAPTURE_SELF_TEST","1");}
+ match run_capture_process(c)?.code() {
+  Some(0) if path.is_file()=>Ok(true),
+  Some(3) if !self_test=>Ok(false),
+  status=>{
+   use std::io::{Seek,SeekFrom};
+   let mut readable=diagnostics;
+   let mut bytes=Vec::new();
+   if readable.seek(SeekFrom::Start(0)).is_ok(){let _=readable.take(1024).read_to_end(&mut bytes);}
+   let diagnostic=String::from_utf8_lossy(&bytes);
+   let detail=diagnostic.trim().split_whitespace().collect::<Vec<_>>().join(" ");
+   Err(format!("Windows screenshot tool failed ({status:?}). {detail} Use Win+Shift+S, then paste into a note."))
+  }
+ }
 }
+#[cfg(target_os="windows")]
+fn capture(path:&Path)->Result<Option<String>,String>{
+ if !windows_capture(path,false)? {return Ok(None)}
+ read_capture(path)
+}
+#[cfg(not(target_os="windows"))]
 fn capture(path:&Path)->Result<Option<String>,String>{
  let success=capture_command(path)?;if !success{return Err("Screenshot cancelled or system capture tool failed. You can paste a screenshot instead.".into())}if !path.is_file(){return Ok(None)}
  read_capture(path)
+}
+#[cfg(all(test,target_os="windows"))]
+mod windows_capture_tests {
+ use super::*;
+ #[test]
+ fn helper_runs_under_windows_powershell_and_encodes_a_cropped_png(){
+  let dir=tempfile::tempdir().unwrap();
+  let path=dir.path().join("capture with spaces.png");
+  assert!(windows_capture(&path,true).unwrap());
+  assert!(read_capture(&path).unwrap().unwrap().starts_with("data:image/png;base64,"));
+ }
 }
 fn read_capture(path:&Path)->Result<Option<String>,String>{
  let size=fs::metadata(path).map_err(|e|e.to_string())?.len();if size==0{return Ok(None)}if size>15*1024*1024{return Err("Screenshot exceeds 15 MB; select a smaller region.".into())}

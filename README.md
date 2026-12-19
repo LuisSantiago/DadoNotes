@@ -58,7 +58,7 @@ Languages: English, Spanish, Portuguese, French, German, Simplified Chinese, Hin
 2. Organize notes into folders or use search to find them.
 3. Use **Local backups** to import or export notes. Choose encrypted export when moving a copy to an external drive or shared location.
 
-On Linux, region capture uses the XDG Desktop Portal on supported Wayland desktops or an installed capture tool. On macOS, grant Screen Recording permission. On Windows, the selection overlay uses PowerShell and WinForms. Capture and global shortcuts depend on the desktop environment; if capture is unavailable, take a screenshot with your OS shortcut and paste it into a note.
+On Linux, region capture uses the XDG Desktop Portal on supported Wayland desktops or an installed capture tool. On macOS, grant Screen Recording permission. On Windows, the selection overlay uses Windows PowerShell and WinForms. If unavailable, press Win+Shift+S and paste the region into a note. Capture and global shortcuts depend on the desktop environment; if capture is unavailable, take a screenshot with your OS shortcut and paste it into a note.
 
 ## Backups and privacy
 
@@ -84,16 +84,4 @@ Run `npm test` and `npm run build` for frontend checks. Build installers with `n
 
 [Report an issue](https://github.com/LuisSantiago/DadoNotes/issues) (GitHub repository access required) · [Dado Estudio](https://www.dadoestudio.com/)
 
-## Changelog
-
-### 0.6.0 — Published preview
-
-- Optional localized startup welcome, tips and a separate manual update dialog.
-- Meeting, daily planning and checklist templates; title/date/modified/due-date sorting; word and task counts; search within the current view.
-- Import multiple TXT/Markdown files and export individual notes as TXT or Markdown. Rich-text conversion to Markdown is best-effort; these exports are plaintext.
-- Restore, save or clear up to five local revisions per small note (64 KiB per checkpoint). Revisions are included in workspace data and backups, not independently encrypted.
-
-### 0.5.0 — Previous preview
-
-- Virtualized notes, quicker search, compact task drag controls and region capture on supported desktops.
-- Local backup and import/export, with optional encryption for manual export.
+See [CHANGELOG.md](CHANGELOG.md) for version history.

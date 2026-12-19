@@ -28,4 +28,14 @@ export function writePreloadPreference(storage:Pick<Storage,'setItem'>,show:bool
  try{storage.setItem(PRELOAD_KEY,String(show))}catch{/* The session preference still works. */}
 }
 export const MIN_PRELOAD_MS=1500;
+export const STARTUP_TIMEOUT_MS=2000;
 export const UPDATE_TIMEOUT_MS=6500;
+
+export function startupCheckPolicy(showAtStartup:boolean){
+ return showAtStartup
+  ? {minDuration:MIN_PRELOAD_MS,timeout:STARTUP_TIMEOUT_MS,mayOpenUpdate:false}
+  : {minDuration:0,timeout:UPDATE_TIMEOUT_MS,mayOpenUpdate:true};
+}
+export function shouldOpenBackgroundUpdate(mayOpenUpdate:boolean,dismissed:boolean,result:string,dialogOpen:boolean){
+ return mayOpenUpdate&&!dismissed&&result==='available'&&!dialogOpen;
+}
