@@ -1,0 +1,21 @@
+# Changelog
+
+## [0.6.1] - Unreleased
+
+### Fixed
+- Windows region capture uses a DPI-aware selection overlay and a reliably encoded PowerShell command. Escape or right-click cancels without creating a note. The Windows test suite exercises the same helper and verifies a crop without reading the desktop.
+- The startup welcome uses the shared Dado Suite layout with the DadoNotes blue accent. The background check is bounded while it is visible; dismissed dialogs stay dismissed.
+
+## [0.6.0]
+
+- Optional localized startup welcome, tips and a separate manual update dialog.
+- Meeting, daily planning and checklist templates; title/date/modified/due-date sorting; word and task counts; search within the current view.
+- Import multiple TXT/Markdown files and export individual notes as TXT or Markdown. Rich-text conversion to Markdown is best-effort; these exports are plaintext.
+- Restore, save or clear up to five local revisions per small note (64 KiB per checkpoint). Revisions are included in workspace data and backups, not independently encrypted.
+
+## [0.5.0]
+
+- Virtualized notes, quicker search, compact task drag controls and region capture on supported desktops.
+- Local backup and import/export, with optional encryption for manual export.
+
+See [GitHub Releases](https://github.com/LuisSantiago/DadoNotes/releases) for earlier releases.
