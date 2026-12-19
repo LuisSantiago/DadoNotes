@@ -21,28 +21,10 @@ try {
         return $true
     }
 
-    # Test the same crop and output code without reading the runner's desktop.
-    if ($env:DADONOTES_CAPTURE_SELF_TEST -eq '1') {
-        $bounds = [System.Drawing.Rectangle]::new(0, 0, 16, 16)
-        $rect = Selected-Rectangle ([System.Drawing.Point]::new(8, 9)) ([System.Drawing.Point]::new(-2, 2)) $bounds
-        if ($rect.X -ne 0 -or $rect.Y -ne 2 -or $rect.Width -ne 8 -or $rect.Height -ne 7) { throw 'Incorrect clipped reverse selection' }
-        $bitmap = [System.Drawing.Bitmap]::new(16, 16, [System.Drawing.Imaging.PixelFormat]::Format32bppRgb)
-        try {
-            $bitmap.SetPixel(0, 2, [System.Drawing.Color]::Red)
-            if (-not (Save-Selection $bitmap $rect)) { throw 'Could not save crop' }
-            $testImage = [System.Drawing.Bitmap]::new($env:DADONOTES_CAPTURE)
-            try {
-                if ($testImage.Width -ne 8 -or $testImage.Height -ne 7 -or $testImage.GetPixel(0, 0).ToArgb() -ne [System.Drawing.Color]::Red.ToArgb()) {
-                    throw 'Incorrect cropped PNG'
-                }
-            } finally { $testImage.Dispose() }
-        } finally { $bitmap.Dispose() }
-        exit 0
-    }
-
     $drawing = [System.Drawing.Bitmap].Assembly.Location
     $forms = [System.Windows.Forms.Form].Assembly.Location
-    Add-Type -ReferencedAssemblies @($drawing, $forms) -TypeDefinition @'
+    $system = [System.ComponentModel.Component].Assembly.Location
+    Add-Type -ReferencedAssemblies @($drawing, $forms, $system) -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -60,6 +42,27 @@ public sealed class RegionOverlay : Form {
     public RegionOverlay() { DoubleBuffered = true; }
 }
 '@
+    # Test that the overlay type compiled and exercise the real crop/output code,
+    # without creating a window or reading the runner's desktop.
+    if ($env:DADONOTES_CAPTURE_SELF_TEST -eq '1') {
+        if (-not ([System.Windows.Forms.Form].IsAssignableFrom([RegionOverlay]))) { throw 'Incorrect overlay type' }
+        $bounds = [System.Drawing.Rectangle]::new(0, 0, 16, 16)
+        $rect = Selected-Rectangle ([System.Drawing.Point]::new(8, 9)) ([System.Drawing.Point]::new(-2, 2)) $bounds
+        if ($rect.X -ne 0 -or $rect.Y -ne 2 -or $rect.Width -ne 8 -or $rect.Height -ne 7) { throw 'Incorrect clipped reverse selection' }
+        $bitmap = [System.Drawing.Bitmap]::new(16, 16, [System.Drawing.Imaging.PixelFormat]::Format32bppRgb)
+        try {
+            $bitmap.SetPixel(0, 2, [System.Drawing.Color]::Red)
+            if (-not (Save-Selection $bitmap $rect)) { throw 'Could not save crop' }
+            $testImage = [System.Drawing.Bitmap]::new($env:DADONOTES_CAPTURE)
+            try {
+                if ($testImage.Width -ne 8 -or $testImage.Height -ne 7 -or $testImage.GetPixel(0, 0).ToArgb() -ne ([System.Drawing.Color]::Red).ToArgb()) {
+                    throw 'Incorrect cropped PNG'
+                }
+            } finally { $testImage.Dispose() }
+        } finally { $bitmap.Dispose() }
+        exit 0
+    }
+
     # Use the same physical-pixel coordinates for desktop, form, pointer and crop.
     [DadoDpi]::Enable()
     $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen

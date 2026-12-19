@@ -4,7 +4,7 @@ import {invoke} from '@tauri-apps/api/core';
 import {openUrl} from '@tauri-apps/plugin-opener';
 import {Coffee,Info,RefreshCw,X,Download,CheckCircle2,ShieldCheck,Lightbulb,AlertCircle} from 'lucide-react';
 import {evaluateCatalogue,type BuildInfo,type Release} from './release';
-import {preloadCopy,MIN_PRELOAD_MS,STARTUP_TIMEOUT_MS,UPDATE_TIMEOUT_MS} from './preloadContent';
+import {preloadCopy,MIN_PRELOAD_MS,UPDATE_TIMEOUT_MS,shouldOpenBackgroundUpdate,startupCheckPolicy} from './preloadContent';
 import dadoLogo from './assets/dadoestudio-logo.png';
 const developer='https://www.dadoestudio.com/';
 const sponsor='https://github.com/sponsors/LuisSantiago';
@@ -102,14 +102,14 @@ export const SuiteUpdate=forwardRef<SuiteUpdateHandle,Props>(function SuiteUpdat
   setPending(release);setStatus(result);
   // A dismissed welcome screen never reappears. A genuinely new update can
   // still be offered in the separate update dialog if background checks are enabled.
-  if(mayOpenUpdate&&!dismissedCheck.current&&result==='available'&&!modeRef.current)show('update');
+  if(shouldOpenBackgroundUpdate(mayOpenUpdate,dismissedCheck.current,result,modeRef.current!==null))show('update');
  }
  useImperativeHandle(ref,()=>({openUpdates:()=>void check(true)}));
  useEffect(()=>{
   if(!ready||checked.current)return;
   checked.current=true;
   if(showAtStartup)show('preload');
-  if(auto)void check(false,showAtStartup?MIN_PRELOAD_MS:0,showAtStartup?STARTUP_TIMEOUT_MS:UPDATE_TIMEOUT_MS,!showAtStartup);
+  if(auto){const policy=startupCheckPolicy(showAtStartup);void check(false,policy.minDuration,policy.timeout,policy.mayOpenUpdate);}
   else if(showAtStartup)setStatus('disabled');
  },[ready,auto,showAtStartup]);
 
