@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.2] - 2026-12-19
+
+- Unify the About window and voluntary bug, suggestion and contact forms; align each request with the TrailBase record schema.
+- Build unsigned Windows MSIX packages with configurable Partner Center identity alongside existing installers.
+- Coalesce workspace saves to avoid retaining obsolete snapshots.
+- Correct the update-service URL and delegate updates to Microsoft Store for packaged installations.
+
+
 ## [0.6.1] - 2026-12-19
 
 ### Fixed

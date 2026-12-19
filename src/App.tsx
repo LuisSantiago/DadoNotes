@@ -25,7 +25,7 @@ const globalMod=isMac?'⌘ + ⌥':'Ctrl + Alt';
 export default function App(){
  const [w,setW]=useState<Workspace>(empty), [ready,setReady]=useState(false),[selected,setSelected]=useState(''),[view,setView]=useState<View>('all'),[tag,setTag]=useState(''),[query,setQuery]=useState(''),[layout,setLayout]=useState<'list'|'card'>('list'),[modal,setModal]=useState<'help'|'settings'|'drive'|'feedback'|'folder'|'templates'|'history'|null>(null),[feedbackKind,setFeedbackKind]=useState<FeedbackKind>('bugs'),[folder,setFolder]=useState(''),[folderEdit,setFolderEdit]=useState(''),[folderName,setFolderName]=useState(''),[folderParent,setFolderParent]=useState(''),[sidebar,setSidebar]=useState(true),[status,setStatus]=useState(''),[toast,setToast]=useState(''),[busy,setBusy]=useState(false),[password,setPassword]=useState(''),[selection,setSelection]=useState<string[]>([]),[anchor,setAnchor]=useState(''),[destination,setDestination]=useState(''),[rootOnly,setRootOnly]=useState(false),[focusMode,setFocusMode]=useState(false),[undo,setUndo]=useState<Workspace|null>(null),[exportScope,setExportScope]=useState<'all'|'folder'|'selected'>('all'),[tagDraft,setTagDraft]=useState('');
  const [sort,setSort]=useState<NoteSort>(()=>['updated','title','created','due'].includes(localStorage.notesSort)?localStorage.notesSort:'updated'),[searchCurrent,setSearchCurrent]=useState(()=>localStorage.notesSearchCurrent==='true');
- const current=useRef(w),selectedRef=useRef(selected),readyRef=useRef(false),queue=useRef<Promise<void>>(Promise.resolve()),searchRef=useRef<HTMLInputElement>(null),titleRef=useRef<HTMLInputElement>(null),actions=useRef<(a:string)=>void>(()=>{}),jobLock=useRef(false);
+ const current=useRef(w),selectedRef=useRef(selected),readyRef=useRef(false),queue=useRef<Promise<void>>(Promise.resolve()),saving=useRef(false),searchRef=useRef<HTMLInputElement>(null),titleRef=useRef<HTMLInputElement>(null),actions=useRef<(a:string)=>void>(()=>{}),jobLock=useRef(false);
  const [showPreload,setShowPreload]=useState(()=>readPreloadPreference(localStorage)),[autoUpdate,setAutoUpdate]=useState(()=>localStorage.getItem('dado.notes.autoUpdate')!=='false');
  const updates=useRef<SuiteUpdateHandle>(null),updateOpen=useRef(false);
  const togglePreload=(show:boolean)=>{setShowPreload(show);writePreloadPreference(localStorage,show)};
@@ -42,7 +42,25 @@ export default function App(){
  useEffect(()=>{virtual.measure();},[layout,virtual]);
  useEffect(()=>{listRef.current?.scrollTo({top:0});},[deferredQuery,view,tag,folder,rootOnly,layout]);
  function notify(s:string){setToast(s);}
- function persist(next:Workspace,keepUndo=false){if(!keepUndo)setUndo(null);current.current=next;setW(next);setStatus('saving');queue.current=queue.current.catch(()=>{}).then(async()=>{if(current.current!==next)return;await new Promise(r=>setTimeout(r,160));if(current.current!==next)return;try{await invoke('save_workspace',{data:JSON.stringify(next)});if(current.current===next)setStatus('saved');}catch(e){setStatus('failed');notify(String(e));throw e;}});void queue.current.catch(()=>{});}
+ // Keep only the newest pending workspace (and at most one in-flight save).
+ function persist(next:Workspace,keepUndo=false){
+  if(!keepUndo)setUndo(null);current.current=next;setW(next);setStatus('saving');
+  if(saving.current)return;
+  saving.current=true;
+  queue.current=queue.current.catch(()=>{}).then(async()=>{
+   try{
+    for(;;){
+     await new Promise(r=>setTimeout(r,160));
+     const snapshot=current.current;
+     try{await invoke('save_workspace',{data:JSON.stringify(snapshot)});}
+     catch(e){if(snapshot!==current.current)continue;setStatus('failed');notify(String(e));throw e;}
+     if(snapshot===current.current){setStatus('saved');break;}
+    }
+   }finally{saving.current=false;}
+  });
+  void queue.current.catch(()=>{});
+ }
+
  function select(id:string){selectedRef.current=id;setSelected(id);setSelection(id?[id]:[]);setAnchor(id);}
  function selectEntry(id:string,e:{ctrlKey:boolean;metaKey:boolean;shiftKey:boolean}){if(e.shiftKey&&anchor){const from=notes.findIndex(n=>n.id===anchor),to=notes.findIndex(n=>n.id===id);if(from>=0&&to>=0){setSelection(notes.slice(Math.min(from,to),Math.max(from,to)+1).map(n=>n.id));selectedRef.current=id;setSelected(id);return;}}if(e.ctrlKey||e.metaKey){const next=selection.includes(id)?selection.filter(x=>x!==id):[...selection,id];setSelection(next);setAnchor(id);const active=next.includes(id)?id:next.at(-1)||'';selectedRef.current=active;setSelected(active);return;}select(id);}
  function batch(ids:string[],change:Partial<Note>){setUndo(current.current);persist({...current.current,notes:current.current.notes.map(n=>ids.includes(n.id)?{...n,...change,updated:new Date().toISOString()}:n)},true);}

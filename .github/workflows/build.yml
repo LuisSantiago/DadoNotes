@@ -52,6 +52,22 @@ jobs:
       - run: cargo test --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
       - if: github.event_name != 'pull_request'
         run: npm run tauri -- build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+      - name: Package unsigned Windows MSIX
+        if: runner.os == 'Windows' && github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          STORE_PACKAGE_NAME: ${{ vars.STORE_PACKAGE_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}
+          STORE_PACKAGE_VERSION: ${{ vars.STORE_PACKAGE_VERSION }}
+        run: ./scripts/package-msix.ps1 -Target ${{ matrix.target }}
+      - name: Upload Windows Store package
+        if: runner.os == 'Windows' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Store-MSIX-DadoNotes-x64
+          path: store-package/
+          if-no-files-found: error
       - name: Portable Windows ZIP
         if: runner.os == 'Windows' && github.event_name != 'pull_request'
         shell: pwsh

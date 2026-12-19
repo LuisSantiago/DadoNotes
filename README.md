@@ -85,3 +85,8 @@ Run `npm test` and `npm run build` for frontend checks. Build installers with `n
 [Report an issue](https://github.com/LuisSantiago/DadoNotes/issues) (GitHub repository access required) · [Dado Estudio](https://www.dadoestudio.com/)
 
 See [CHANGELOG.md](CHANGELOG.md) for version history.
+
+
+### Windows Microsoft Store package
+
+The Windows GitHub Actions build creates a separate unsigned MSIX artifact. See [Microsoft Store packaging and signing](docs/windows-store.md) for identity configuration, testing and submission.
