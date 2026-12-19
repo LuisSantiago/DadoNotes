@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.6.1] - Unreleased
+## [0.6.1] - 2026-12-19
 
 ### Fixed
 - Windows region capture uses a DPI-aware selection overlay and a reliably encoded PowerShell command. Escape or right-click cancels without creating a note. The Windows test suite exercises the same helper and verifies a crop without reading the desktop.
