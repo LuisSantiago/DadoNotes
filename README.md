@@ -16,6 +16,12 @@ A local-first notes app for Windows, macOS and Linux, built with Rust and Tauri.
   <a href="https://github.com/sponsors/LuisSantiago"><img alt="Buy me a coffee" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-Sponsor-2474DD?style=for-the-badge&logo=githubsponsors&logoColor=white"></a>
 </p>
 
+## Native Slint development preview (0.7.0)
+
+The default desktop workflow now builds a native Rust/Slint application for Windows x64, Linux x64 and macOS Intel/Apple Silicon without WebView. This is a test preview, not a feature-complete replacement. Native notes, folders, favorites, pinning, archive and trash; editing, clipboard, images, OS capture, JSON and encrypted backups. Rich HTML is retained verbatim; structured rich-text editing, drag-and-drop, full localization and the older productivity tools are not yet at feature parity.
+
+[Native build artifacts](https://github.com/LuisSantiago/DadoNotes/actions/workflows/build.yml) · [Native migration and update notes](docs/native.md). The existing legacy downloads are unchanged.
+
 ## Download
 
 **Current published preview: v0.6.1.** Sign in to GitHub with access to the private repository before downloading.

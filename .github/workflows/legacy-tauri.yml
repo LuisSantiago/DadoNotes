@@ -1,0 +1,137 @@
+name: Build DadoNotes (legacy Tauri, manual only)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: desktop-build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: msi
+          - os: macos-15
+            target: aarch64-apple-darwin
+            bundles: dmg
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            bundles: dmg
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: deb,appimage
+    runs-on: ${{ matrix.os }}
+    env:
+      DADO_FEEDBACK_APP_ID: ${{ vars.DADO_FEEDBACK_APP_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libdbus-1-dev pkg-config libfuse2 libxdo-dev
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm install
+      - run: npm run tauri -- icon app-icon.svg
+      - run: npm test
+      - run: npm run build
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --target ${{ matrix.target }}
+      - if: github.event_name != 'pull_request'
+        run: npm run tauri -- build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+      - name: Package unsigned Windows MSIX
+        if: runner.os == 'Windows' && github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          STORE_PACKAGE_NAME: ${{ vars.STORE_PACKAGE_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}
+          STORE_PACKAGE_VERSION: ${{ vars.STORE_PACKAGE_VERSION }}
+        run: ./scripts/package-msix-legacy.ps1 -Target ${{ matrix.target }}
+      - name: Upload Windows Store package
+        if: runner.os == 'Windows' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Store-MSIX-DadoNotes-x64
+          path: store-package/
+          if-no-files-found: error
+      - name: Portable Windows ZIP
+        if: runner.os == 'Windows' && github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          $release = "src-tauri/target/${{ matrix.target }}/release"
+          $dest = Join-Path $release "bundle/portable"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          $stage = Join-Path $env:RUNNER_TEMP 'DadoNotes-portable'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item (Join-Path $release 'dadonotes.exe') (Join-Path $stage 'DadoNotes.exe')
+          Copy-Item 'docs/backup.md' $stage
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          Compress-Archive -Path "$stage/*" -DestinationPath (Join-Path $dest "DadoNotes_${version}_x64_portable.zip") -Force
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: DadoNotes-${{ matrix.target }}
+          path: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/msi/*.msi
+            src-tauri/target/${{ matrix.target }}/release/bundle/portable/*.zip
+            src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
+            src-tauri/target/${{ matrix.target }}/release/bundle/appimage/DadoNotes*.AppImage
+          if-no-files-found: error
+  publish-preview:
+    needs: build
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && github.repository == 'LuisSantiago/DadoNotes'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: preview-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: DadoNotes-*
+          path: release-files
+      - name: Publish one immutable unsigned preview per version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v${version}-preview"
+          mkdir -p preview
+          files=("DadoNotes_${version}_x64_en-US.msi" "DadoNotes_${version}_x64_portable.zip" "DadoNotes_${version}_aarch64.dmg" "DadoNotes_${version}_x64.dmg" "DadoNotes_${version}_amd64.deb" "DadoNotes_${version}_amd64.AppImage")
+          for file in "${files[@]}"; do
+            mapfile -t matches < <(find release-files -type f -name "$file")
+            if [ "${#matches[@]}" -ne 1 ]; then echo "Missing or duplicate installer: $file"; exit 1; fi
+            cp "${matches[0]}" "preview/$file"
+          done
+          (cd preview && sha256sum "${files[@]}" > SHA256SUMS.txt)
+          if gh release view "$tag" --json isDraft,assets,targetCommitish > existing.json 2>/dev/null; then
+            if ! jq -e --arg sha "$GITHUB_SHA" '.targetCommitish == $sha' existing.json >/dev/null; then echo "Release belongs to another commit; bump the version."; exit 1; fi
+            if ! jq -e '.isDraft' existing.json >/dev/null; then
+              for file in "${files[@]}" SHA256SUMS.txt; do jq -e --arg name "$file" '.assets | any(.name == $name and .size > 0)' existing.json >/dev/null || { echo "Published release incomplete: $file"; exit 1; }; done
+              echo "Complete release already exists"; exit 0
+            fi
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --draft --prerelease --title "DadoNotes $version — unsigned preview" --notes "Unsigned preview. Keep OS security protections enabled. Multiplatform preview: virtualized notes, task ordering, native region screenshots, color selector and twelve interface languages. Local backups; capture requires OS permissions and supported desktop tools."
+          fi
+          gh release upload "$tag" preview/* --clobber
+          gh release view "$tag" --json assets > uploaded.json
+          for file in "${files[@]}" SHA256SUMS.txt; do
+            size=$(stat -c %s "preview/$file")
+            jq -e --arg name "$file" --argjson size "$size" '.assets | any(.name == $name and .size == $size)' uploaded.json >/dev/null
+          done
+          gh release edit "$tag" --draft=false --prerelease

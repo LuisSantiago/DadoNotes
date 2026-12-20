@@ -4,3 +4,5 @@ src-tauri/target/
 src-tauri/icons/
 .env*
 *.dadonotes
+
+native/target/

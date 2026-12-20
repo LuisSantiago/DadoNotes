@@ -1,0 +1,1 @@
+DadoNotes native preview. Unzip and run the executable. No embedded browser. Close the older app and export a backup before using this preview. The original workspace is not replaced; the native workspace is a separate copy.

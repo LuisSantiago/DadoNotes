@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0] Native development preview
+
+- Unified native Dado visual language, welcome, update catalogue and support.
+- Native notes, folders, favorites, pinning, archive and trash; editing, clipboard, images, OS capture, JSON and encrypted backups. Rich HTML is retained verbatim; structured rich-text editing, drag-and-drop, full localization and the older productivity tools are not yet at feature parity.
+- Windows x64 ZIP and configurable unsigned MSIX, Linux x64 DEB and tar.gz, macOS Intel and Apple Silicon DMG.
+- No embedded browser in the native build; legacy workflow remains separate.
+
 ## [0.6.2] - 2026-12-19
 
 - Unify the About window and voluntary bug, suggestion and contact forms; align each request with the TrailBase record schema.
