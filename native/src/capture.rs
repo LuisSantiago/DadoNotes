@@ -1,4 +1,5 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
+#[cfg(not(target_os = "windows"))]
 use std::{
     fs,
     path::Path,
@@ -18,6 +19,7 @@ fn run(mut cmd: Command) -> Result<bool, String> {
         .stderr(Stdio::null());
     run_capture_process(cmd).map(|status| status.success())
 }
+#[cfg(not(target_os = "windows"))]
 fn run_capture_process(mut cmd: Command) -> Result<std::process::ExitStatus, String> {
     let mut child = cmd
         .spawn()
@@ -105,68 +107,8 @@ fn capture_command(path: &Path) -> Result<bool, String> {
     run(c)
 }
 #[cfg(target_os = "windows")]
-fn windows_capture(path: &Path, self_test: bool) -> Result<bool, String> {
-    use std::path::PathBuf;
-    use std::{io::Read, os::windows::process::CommandExt};
-    // Windows PowerShell expects UTF-16LE for EncodedCommand. Passing the fixed,
-    // embedded script this way avoids -Command's extra command-line quote parsing.
-    let script = include_str!("../../src-tauri/src/capture_windows.ps1");
-    let encoded = STANDARD.encode(
-        script
-            .encode_utf16()
-            .flat_map(u16::to_le_bytes)
-            .collect::<Vec<_>>(),
-    );
-    let system_root = std::env::var_os("SystemRoot")
-        .map(PathBuf::from)
-        .ok_or("Windows system directory unavailable")?;
-    let powershell = system_root.join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
-    let diagnostics = tempfile::tempfile().map_err(|e| e.to_string())?;
-    let mut c = Command::new(powershell);
-    c.creation_flags(0x08000000)
-        .args([
-            "-NoLogo",
-            "-NoProfile",
-            "-NonInteractive",
-            "-STA",
-            "-EncodedCommand",
-        ])
-        .arg(encoded)
-        .env("DADONOTES_CAPTURE", path)
-        .env_remove("DADONOTES_CAPTURE_SELF_TEST")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(diagnostics.try_clone().map_err(|e| e.to_string())?);
-    if self_test {
-        c.env("DADONOTES_CAPTURE_SELF_TEST", "1");
-    }
-    match run_capture_process(c)?.code() {
-        Some(0) if path.is_file() => Ok(true),
-        Some(3) if !self_test => Ok(false),
-        status => {
-            use std::io::{Seek, SeekFrom};
-            let mut readable = diagnostics;
-            let mut bytes = Vec::new();
-            if readable.seek(SeekFrom::Start(0)).is_ok() {
-                let _ = readable.take(1024).read_to_end(&mut bytes);
-            }
-            let diagnostic = String::from_utf8_lossy(&bytes);
-            let detail = diagnostic
-                .trim()
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ");
-            Err(format!("Windows screenshot tool failed ({status:?}). {detail} Use Win+Shift+S, then paste into a note."))
-        }
-    }
-}
-#[cfg(target_os = "windows")]
-fn capture(path: &Path) -> Result<Option<String>, String> {
-    if !windows_capture(path, false)? {
-        return Ok(None);
-    }
-    read_capture(path)
-}
+#[path = "capture_windows.rs"]
+mod windows;
 #[cfg(not(target_os = "windows"))]
 fn capture(path: &Path) -> Result<Option<String>, String> {
     let success = capture_command(path)?;
@@ -178,38 +120,85 @@ fn capture(path: &Path) -> Result<Option<String>, String> {
     }
     read_capture(path)
 }
-#[cfg(all(test, target_os = "windows"))]
-mod windows_capture_tests {
-    use super::*;
-    #[test]
-    fn helper_runs_under_windows_powershell_and_encodes_a_cropped_png() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("capture with spaces.png");
-        assert!(windows_capture(&path, true).unwrap());
-        assert!(read_capture(&path)
-            .unwrap()
-            .unwrap()
-            .starts_with("data:image/png;base64,"));
+/// Keep the existing 2 MB per-attachment storage contract, with up to 4096px
+/// detail. Lossless PNG first; detailed photographs may use JPEG.
+pub fn encode_attachment(img: image::DynamicImage) -> Result<String, String> {
+    use image::{
+        codecs::{
+            jpeg::JpegEncoder,
+            png::{CompressionType, FilterType, PngEncoder},
+        },
+        ImageEncoder,
+    };
+    let mut img = if img.width() > 4096 || img.height() > 4096 {
+        img.thumbnail(4096, 4096)
+    } else {
+        img
+    };
+    loop {
+        let mut png = Vec::new();
+        // Preserve transparency for imported artwork. Opaque screenshots need only RGB.
+        let rgba = img.as_rgba8();
+        let transparent = img.color().has_alpha()
+            && match rgba {
+                Some(pixels) => pixels.as_raw().chunks_exact(4).any(|p| p[3] != 255),
+                None => true,
+            };
+        let encoder =
+            PngEncoder::new_with_quality(&mut png, CompressionType::Fast, FilterType::Adaptive);
+        if transparent {
+            let pixels = img.to_rgba8();
+            encoder
+                .write_image(
+                    &pixels,
+                    pixels.width(),
+                    pixels.height(),
+                    image::ExtendedColorType::Rgba8,
+                )
+                .map_err(|e| e.to_string())?;
+        } else {
+            let pixels = img.to_rgb8();
+            encoder
+                .write_image(
+                    &pixels,
+                    pixels.width(),
+                    pixels.height(),
+                    image::ExtendedColorType::Rgb8,
+                )
+                .map_err(|e| e.to_string())?;
+        }
+        if png.len() <= 2_000_000 {
+            return Ok(format!("data:image/png;base64,{}", STANDARD.encode(png)));
+        }
+        if !transparent {
+            let mut jpeg = Vec::new();
+            JpegEncoder::new_with_quality(&mut jpeg, 94)
+                .encode_image(&img.to_rgb8())
+                .map_err(|e| e.to_string())?;
+            if jpeg.len() <= 2_000_000 {
+                return Ok(format!("data:image/jpeg;base64,{}", STANDARD.encode(jpeg)));
+            }
+        }
+        if img.width() <= 320 && img.height() <= 320 {
+            return Err("Image too large".into());
+        }
+        img = img.thumbnail((img.width() * 3 / 4).max(1), (img.height() * 3 / 4).max(1));
     }
 }
+#[cfg(not(target_os = "windows"))]
 fn read_capture(path: &Path) -> Result<Option<String>, String> {
     let size = fs::metadata(path).map_err(|e| e.to_string())?.len();
     if size == 0 {
         return Ok(None);
     }
-    if size > 15 * 1024 * 1024 {
-        return Err("Screenshot exceeds 15 MB; select a smaller region.".into());
+    if size > 64 * 1024 * 1024 {
+        return Err("Screenshot exceeds 64 MB; select a smaller region.".into());
     }
-    let bytes = fs::read(path).map_err(|e| e.to_string())?;
-    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        return Err("Capture was not a PNG image".into());
-    }
-    Ok(Some(format!(
-        "data:image/png;base64,{}",
-        STANDARD.encode(bytes)
-    )))
+    image::open(path)
+        .map_err(|e| e.to_string())
+        .and_then(encode_attachment)
+        .map(Some)
 }
-
 pub fn capture_native() -> Result<Option<String>, String> {
     #[cfg(target_os = "linux")]
     {
@@ -246,6 +235,31 @@ pub fn capture_native() -> Result<Option<String>, String> {
             });
         }
     }
-    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
-    capture(&dir.path().join("capture.png"))
+    #[cfg(target_os = "windows")]
+    {
+        windows::capture_region()?
+            .map(|img| encode_attachment(image::DynamicImage::ImageRgba8(img)))
+            .transpose()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        capture(&dir.path().join("capture.png"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn attachment_retains_resolution_and_transparency() {
+        let img = image::RgbaImage::from_pixel(2048, 1024, image::Rgba([1, 2, 3, 80]));
+        let uri = encode_attachment(image::DynamicImage::ImageRgba8(img)).unwrap();
+        assert!(uri.starts_with("data:image/png;base64,"));
+        let bytes = STANDARD.decode(uri.split_once(',').unwrap().1).unwrap();
+        assert!(bytes.len() <= 2_000_000);
+        let img = image::load_from_memory(&bytes).unwrap().to_rgba8();
+        assert_eq!(img.dimensions(), (2048, 1024));
+        assert_eq!(img.get_pixel(0, 0).0, [1, 2, 3, 80]);
+    }
 }

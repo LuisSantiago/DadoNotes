@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.1] Native development preview
+
+- Faster Windows region capture using the system desktop directly; background image encoding and attachment loading.
+- Larger note images, a dedicated image viewer with fit, original size, zoom and image navigation.
+- Consistent welcome and support screen with donation, update check and product-specific tip.
+- Ctrl+F / Cmd+F focuses search; rounded scroll rails and improved navigation.
+- Folder cards now show item counts and the selected folder more clearly.
+
 ## [0.7.0] Native development preview
 
 - Unified native Dado visual language, welcome, update catalogue and support.

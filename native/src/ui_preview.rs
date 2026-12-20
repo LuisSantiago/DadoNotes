@@ -63,7 +63,7 @@ fn renders_native_screens() {
         NoteRow {
             id: "3".into(),
             title: "Documentación técnica".into(),
-            subtitle: "Migración nativa a Rust y Slint".into(),
+            subtitle: "Revisar los manuales de usuario".into(),
             marked: false,
         },
     ]));
@@ -71,10 +71,12 @@ fn renders_native_screens() {
         FolderRow {
             id: "a".into(),
             title: "Trabajo".into(),
+            count: "2".into(),
         },
         FolderRow {
             id: "b".into(),
             title: "Personal".into(),
+            count: "1".into(),
         },
     ]));
     ui.set_folder_labels(model(vec![
@@ -92,10 +94,57 @@ fn renders_native_screens() {
     ui.set_status("Listo".into());
     ui.show().unwrap();
     render(&window, "notes-light", 1180, 760);
+    // The global-in-window shortcut must focus the search field, not just toggle state.
+    {
+        use slint::platform::{Key, WindowEvent};
+        ui.window().dispatch_event(WindowEvent::KeyPressed {
+            text: Key::Control.into(),
+        });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: "f".into() });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyReleased { text: "f".into() });
+        ui.window().dispatch_event(WindowEvent::KeyReleased {
+            text: Key::Control.into(),
+        });
+        ui.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: "z".into() });
+        assert_eq!(
+            ui.get_query().as_str(),
+            "z",
+            "search shortcut did not focus the field"
+        );
+        ui.set_query("".into());
+    }
+
     ui.set_dark(true);
     render(&window, "notes-dark", 1180, 760);
+    // An attachment larger than the previous 1200px threshold.
+    let pixels = image::RgbaImage::from_fn(1600, 900, |x, y| {
+        let c = if x / 100 % 2 == y / 100 % 2 {
+            [70, 130, 220, 255]
+        } else {
+            [215, 230, 245, 255]
+        };
+        image::Rgba(c)
+    });
+    let encoded =
+        crate::capture::encode_attachment(image::DynamicImage::ImageRgba8(pixels)).unwrap();
+    let markup = format!("<img src=\"{encoded}\"><img src=\"{encoded}\">");
+    ui.set_note_html(markup.clone().into());
+    crate::load_image(&ui, &markup, 0);
+    assert_eq!(ui.get_image_count(), 2);
+    assert_eq!(ui.get_image_width(), 1600);
+    render(&window, "notes-inline-image", 1180, 760);
+    ui.set_image_open(true);
+    render(&window, "notes-image-viewer", 1180, 760);
+    ui.set_image_zoom(1.0);
+    render(&window, "notes-image-original", 1180, 760);
+    ui.set_image_open(false);
+    ui.set_has_image(false);
     ui.set_suite_welcome(true);
     ui.set_suite_update("No hay paquetes nativos compatibles en el catálogo.".into());
     render(&window, "notes-welcome", 1180, 760);
+    render(&window, "notes-welcome-compact", 850, 560);
     ui.hide().unwrap();
 }

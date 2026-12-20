@@ -243,11 +243,23 @@ fn list(ui: &AppWindow, s: &mut State) {
         "No folder"
     })];
     let mut rows = vec![];
+    let mut counts = std::collections::HashMap::<&str, usize>::new();
+    for note in s.w["notes"].as_array().unwrap() {
+        if !flag(note, "deleted") && !flag(note, "archived") {
+            *counts.entry(text(note, "folderId")).or_default() += 1;
+        }
+    }
     for v in f {
         let id = text(v, "id").to_owned();
         s.folders.push(id.clone());
         names.push(ss(text(v, "name")));
         rows.push(FolderRow {
+            count: counts
+                .get(id.as_str())
+                .copied()
+                .unwrap_or_default()
+                .to_string()
+                .into(),
             id: id.into(),
             title: ss(text(v, "name")),
         });
@@ -255,11 +267,112 @@ fn list(ui: &AppWindow, s: &mut State) {
     ui.set_folders(model(rows));
     ui.set_folder_labels(model(names));
 }
+fn decode_preview(encoded: &str) -> Option<image::RgbaImage> {
+    let bytes = STANDARD.decode(encoded).ok()?;
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(16384);
+    limits.max_image_height = Some(16384);
+    limits.max_alloc = Some(128 * 1024 * 1024);
+    reader.limits(limits);
+    let img = reader.decode().ok()?;
+    Some(
+        if img.width() > 4096 || img.height() > 4096 {
+            img.thumbnail(4096, 4096)
+        } else {
+            img
+        }
+        .to_rgba8(),
+    )
+}
+fn install_preview(ui: &AppWindow, image: Option<image::RgbaImage>) {
+    ui.set_image_loading(false);
+    if let Some(img) = image {
+        ui.set_image_width(img.width() as i32);
+        ui.set_image_height(img.height() as i32);
+        ui.set_preview_image(slint::Image::from_rgba8(
+            slint::SharedPixelBuffer::clone_from_slice(img.as_raw(), img.width(), img.height()),
+        ));
+        ui.set_has_image(true);
+    } else {
+        ui.set_has_image(false);
+        ui.set_image_open(false);
+        ui.set_status(if ui.get_es() {
+            "No se pudo abrir la imagen".into()
+        } else {
+            "Could not open image".into()
+        });
+    }
+}
+/// A single worker keeps large attachments off the UI thread. Only the newest
+/// queued preview is retained while an earlier image is decoding.
+#[cfg(not(test))]
+fn queue_preview(ui: &AppWindow, encoded: String, request: i32) {
+    type Job = (slint::Weak<AppWindow>, String, i32);
+    type Queue = Arc<(std::sync::Mutex<Option<Job>>, std::sync::Condvar)>;
+    static QUEUE: std::sync::OnceLock<Queue> = std::sync::OnceLock::new();
+    let queue = QUEUE.get_or_init(|| {
+        let q: Queue = Arc::new((std::sync::Mutex::new(None), std::sync::Condvar::new()));
+        let worker = q.clone();
+        std::thread::spawn(move || loop {
+            let (lock, changed) = &*worker;
+            let mut slot = lock.lock().unwrap();
+            while slot.is_none() {
+                slot = changed.wait(slot).unwrap();
+            }
+            let (weak, data, request) = slot.take().unwrap();
+            drop(slot);
+            let image = decode_preview(&data);
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                if ui.get_image_request() == request {
+                    install_preview(&ui, image);
+                }
+            });
+        });
+        q
+    });
+    let (lock, changed) = &**queue;
+    *lock.lock().unwrap() = Some((ui.as_weak(), encoded, request));
+    changed.notify_one();
+}
+fn load_image(ui: &AppWindow, markup: &str, index: usize) {
+    static IMAGES: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r#"(?i)data:image/(?:png|jpeg|webp|gif);base64,([A-Za-z0-9+/=]+)"#)
+            .unwrap()
+    });
+    let count = IMAGES.captures_iter(markup).count();
+    let request = ui.get_image_request().wrapping_add(1);
+    ui.set_image_request(request);
+    ui.set_image_count(count.min(i32::MAX as usize) as i32);
+    ui.set_image_index(index as i32);
+    ui.set_image_zoom(0.);
+    ui.set_has_image(false);
+    ui.set_image_loading(false);
+    ui.set_image_width(0);
+    ui.set_image_height(0);
+    ui.set_preview_image(slint::Image::default());
+    if let Some(c) = IMAGES.captures_iter(markup).nth(index) {
+        #[cfg(not(test))]
+        {
+            ui.set_has_image(true);
+            ui.set_image_loading(true);
+            queue_preview(ui, c[1].to_owned(), request);
+        }
+        #[cfg(test)]
+        install_preview(ui, decode_preview(&c[1]));
+    }
+}
 fn select(ui: &AppWindow, s: &State, id: &str) {
     ui.set_selected(ss(id));
     ui.set_dirty(false);
     ui.set_html_mode(false);
     ui.set_has_image(false);
+    ui.set_image_open(false);
+    ui.set_image_count(0);
+    ui.set_image_loading(false);
+    ui.set_image_request(ui.get_image_request().wrapping_add(1));
     ui.set_preview_image(slint::Image::default());
     if let Some(i) = s.index(id) {
         let n = &s.w["notes"][i];
@@ -292,23 +405,7 @@ fn select(ui: &AppWindow, s: &State, id: &str) {
                 .position(|f| f == text(n, "folderId"))
                 .unwrap_or(0) as i32,
         );
-        let r = regex::Regex::new(r#"data:image/(?:png|jpeg|webp|gif);base64,([A-Za-z0-9+/=]+)"#)
-            .unwrap();
-        if let Some(c) = r.captures(markup) {
-            if let Ok(bytes) = STANDARD.decode(&c[1]) {
-                if let Ok(img) = image::load_from_memory(&bytes) {
-                    let img = img.thumbnail(700, 300).to_rgba8();
-                    ui.set_preview_image(slint::Image::from_rgba8(
-                        slint::SharedPixelBuffer::clone_from_slice(
-                            img.as_raw(),
-                            img.width(),
-                            img.height(),
-                        ),
-                    ));
-                    ui.set_has_image(true);
-                }
-            }
-        }
+        load_image(ui, markup, 0);
     }
 }
 fn save_note(ui: &AppWindow, s: &mut State) -> Result<(), String> {
@@ -375,22 +472,10 @@ fn new_note(ui: &AppWindow, s: &mut State, body: &str, img: Option<&str>) -> Res
     save_note(ui, s)?;
     let id = uuid::Uuid::new_v4().to_string();
     let content = if let Some(img) = img {
-        let (_, data) = img.split_once(',').ok_or("Invalid image")?;
-        let bytes = STANDARD.decode(data).map_err(err)?;
-        let image = image::load_from_memory(&bytes)
-            .map_err(err)?
-            .thumbnail(1200, 1200);
-        let mut out = std::io::Cursor::new(Vec::new());
-        image
-            .write_to(&mut out, image::ImageFormat::Png)
-            .map_err(err)?;
-        if out.get_ref().len() > 2_000_000 {
-            return Err("Image too large".into());
-        }
         format!(
-            "{}<p><img src=\"data:image/png;base64,{}\" alt=\"Screenshot\"></p>",
+            "{}<p><img src=\"{}\" alt=\"Screenshot\"></p>",
             html(body),
-            STANDARD.encode(out.into_inner())
+            img
         )
     } else {
         html(body)
@@ -414,6 +499,13 @@ fn dispatch(
     confirmed: bool,
 ) -> Result<(), String> {
     if !ui.get_ready() || ui.get_busy() {
+        return Ok(());
+    }
+    if cmd == "image-next" || cmd == "image-prev" {
+        let index = ui.get_image_index() + if cmd == "image-next" { 1 } else { -1 };
+        if index >= 0 && index < ui.get_image_count() {
+            load_image(ui, ui.get_note_html().as_str(), index as usize);
+        }
         return Ok(());
     }
     if cmd == "cancel" {
@@ -583,29 +675,18 @@ fn dispatch(
             }
             ui.set_backup_password("".into());
         }
-        "attachment" => {
-            if let Some(p) = rfd::FileDialog::new()
-                .add_filter("Images", &["png", "jpg", "jpeg", "webp", "gif"])
-                .pick_file()
-            {
-                let img = image::open(p).map_err(err)?.thumbnail(1200, 1200);
-                let mut bytes = std::io::Cursor::new(Vec::new());
-                img.write_to(&mut bytes, image::ImageFormat::Png)
-                    .map_err(err)?;
-                if bytes.get_ref().len() > 2_000_000 {
-                    return Err("Image too large".into());
-                }
-                let i = s.index(ui.get_selected().as_str()).ok_or("Select a note")?;
-                let mut w = s.w.clone();
-                let markup = format!(
-                    "{}<p><img src=\"data:image/png;base64,{}\" alt=\"Image\"></p>",
-                    text(&w["notes"][i], "html"),
-                    STANDARD.encode(bytes.into_inner())
-                );
-                w["notes"][i]["html"] = json!(markup);
-                s.write(w)?;
-                select(ui, s, ui.get_selected().as_str());
-            }
+        "attached" => {
+            let i = s.index(ui.get_selected().as_str()).ok_or("Select a note")?;
+            let mut w = s.w.clone();
+            w["notes"][i]["html"] = json!(format!(
+                "{}<p><img src=\"{}\" alt=\"Image\"></p>",
+                text(&w["notes"][i], "html"),
+                arg
+            ));
+            s.write(w)?;
+            select(ui, s, ui.get_selected().as_str());
+            let index = ui.get_image_count().saturating_sub(1);
+            load_image(ui, ui.get_note_html().as_str(), index as usize);
         }
         _ => {}
     }
@@ -680,7 +761,43 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 };
                 return;
             }
+            if cmd == "attachment" {
+                if ui.get_busy()
+                    || !ui.get_ready()
+                    || ui.get_deleted()
+                    || ui.get_selected().is_empty()
+                {
+                    return;
+                }
+                if let Err(e) = save_note(&ui, &mut s.borrow_mut()) {
+                    ui.set_status(e.into());
+                    return;
+                }
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("Images", &["png", "jpg", "jpeg", "webp", "gif"])
+                    .pick_file()
+                {
+                    ui.set_busy(true);
+                    let weak = ui.as_weak();
+                    std::thread::spawn(move || {
+                        let result = image::open(path)
+                            .map_err(err)
+                            .and_then(capture::encode_attachment);
+                        let _ = weak.upgrade_in_event_loop(move |ui| {
+                            ui.set_busy(false);
+                            match result {
+                                Ok(data) => ui.invoke_command("attached".into(), data.into()),
+                                Err(e) => ui.set_status(e.into()),
+                            }
+                        });
+                    });
+                }
+                return;
+            }
             if cmd == "capture" {
+                if ui.get_busy() || !ui.get_ready() {
+                    return;
+                }
                 if let Err(e) = save_note(&ui, &mut s.borrow_mut()) {
                     ui.set_status(e.into());
                     return;
@@ -690,7 +807,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let _ = ui.window().with_winit_window(|w| w.set_minimized(true));
                 let weak = ui.as_weak();
                 std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_millis(350));
+                    #[cfg(not(target_os = "windows"))]
+                    std::thread::sleep(std::time::Duration::from_millis(150));
                     let result = capture::capture_native();
                     let _ = weak.upgrade_in_event_loop(move |ui| {
                         use slint::winit_030::WinitWindowAccessor;

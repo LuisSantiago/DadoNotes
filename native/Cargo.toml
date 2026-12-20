@@ -1,6 +1,7 @@
 [package]
 name = "dadonotes"
-version = "0.7.0"
+version = "0.7.1"
+license = "MIT"
 edition = "2021"
 build = "build.rs"
 rust-version = "1.95"
@@ -49,3 +50,6 @@ debug = 0
 
 [profile.test]
 debug = 0
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse"] }

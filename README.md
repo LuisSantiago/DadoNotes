@@ -7,7 +7,7 @@
 A local-first notes app for Windows, macOS and Linux, built with Rust and Tauri.</p>
 
 <p align="center">
-  <a href="https://github.com/LuisSantiago/DadoNotes/releases/tag/v0.6.1-preview"><img alt="Published preview 0.6.1" src="https://img.shields.io/badge/Private%20preview-v0.6.1-2474DD?style=flat-square&logo=github&logoColor=white"></a>
+  <a href="https://github.com/LuisSantiago/DadoNotes/releases/tag/v0.6.1-preview"><img alt="Published preview 0.6.1" src="https://img.shields.io/badge/Preview-v0.6.1-2474DD?style=flat-square&logo=github&logoColor=white"></a>
   <a href="https://github.com/LuisSantiago/DadoNotes/actions/workflows/build.yml"><img alt="Build status" src="https://github.com/LuisSantiago/DadoNotes/actions/workflows/build.yml/badge.svg"></a>
 </p>
 
@@ -16,15 +16,17 @@ A local-first notes app for Windows, macOS and Linux, built with Rust and Tauri.
   <a href="https://github.com/sponsors/LuisSantiago"><img alt="Buy me a coffee" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-Sponsor-2474DD?style=for-the-badge&logo=githubsponsors&logoColor=white"></a>
 </p>
 
-## Native Slint development preview (0.7.0)
+## Native Slint development preview (0.7.1)
 
 The default desktop workflow now builds a native Rust/Slint application for Windows x64, Linux x64 and macOS Intel/Apple Silicon without WebView. This is a test preview, not a feature-complete replacement. Native notes, folders, favorites, pinning, archive and trash; editing, clipboard, images, OS capture, JSON and encrypted backups. Rich HTML is retained verbatim; structured rich-text editing, drag-and-drop, full localization and the older productivity tools are not yet at feature parity.
 
 [Native build artifacts](https://github.com/LuisSantiago/DadoNotes/actions/workflows/build.yml) · [Native migration and update notes](docs/native.md). The existing legacy downloads are unchanged.
 
+[![Made with Slint](docs/slint-attribution.png)](https://slint.dev/)
+
 ## Download
 
-**Current published preview: v0.6.1.** Sign in to GitHub with access to the private repository before downloading.
+**Current published preview: v0.6.1.** The source code is publicly available on GitHub.
 
 <p>
   <a href="https://github.com/LuisSantiago/DadoNotes/releases/download/v0.6.1-preview/DadoNotes_0.6.1_x64_en-US.msi"><img alt="Download Windows x64 MSI" src="https://img.shields.io/badge/Windows-MSI%20x64-2474DD?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0xIDFoMTB2MTBIMXpNMTMgMWgxMHYxMEgxM3pNMSAxM2gxMHYxMEgxek0xMyAxM2gxMHYxMEgxM3oiLz48L3N2Zz4%3D&logoColor=white"></a>
@@ -96,3 +98,8 @@ See [CHANGELOG.md](CHANGELOG.md) for version history.
 ### Windows Microsoft Store package
 
 The Windows GitHub Actions build creates a separate unsigned MSIX artifact. See [Microsoft Store packaging and signing](docs/windows-store.md) for identity configuration, testing and submission.
+
+
+## License
+
+The application source code is available under the [MIT license](LICENSE). Third-party dependencies retain their respective licenses.

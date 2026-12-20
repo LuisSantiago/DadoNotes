@@ -1062,7 +1062,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "dadonotes"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "aes-gcm",
  "arboard",
@@ -1089,6 +1089,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "windows-sys 0.61.2",
  "zeroize",
 ]
 
