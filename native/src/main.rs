@@ -187,6 +187,8 @@ fn list(ui: &AppWindow, s: &mut State) {
                 _ => !flag(n, "deleted") && !flag(n, "archived"),
             };
             match_view
+                && view.strip_prefix("t:").is_none_or(|tag| n["tags"].as_array()
+                    .is_some_and(|tags| tags.iter().any(|v| v.as_str()==Some(tag))))
                 && (folder.is_empty() || text(n, "folderId") == folder.as_str())
                 && q.split_whitespace().all(|term| {
                     format!("{} {} {}", text(n, "title"), text(n, "body"), n["tags"])
@@ -265,6 +267,12 @@ fn list(ui: &AppWindow, s: &mut State) {
             title: ss(text(v, "name")),
         });
     }
+    let tags = s.w["notes"].as_array().unwrap().iter()
+        .filter(|n| !flag(n,"deleted") && !flag(n,"archived"))
+        .flat_map(|n| n["tags"].as_array().into_iter().flatten())
+        .filter_map(Value::as_str).filter(|v| !v.is_empty())
+        .collect::<std::collections::BTreeSet<_>>();
+    ui.set_tag_options(model(tags.into_iter().map(ss).collect()));
     ui.set_folders(model(rows));
     ui.set_folder_labels(model(names));
 }
