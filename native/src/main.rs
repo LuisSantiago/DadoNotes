@@ -7,6 +7,7 @@ mod feedback;
 #[path = "../../src-tauri/src/storage.rs"]
 mod storage;
 mod suite_native;
+mod editor;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use fs2::FileExt;
 use rusqlite::{Connection, OpenFlags};
@@ -381,7 +382,14 @@ fn select(ui: &AppWindow, s: &State, id: &str) {
         ui.set_note_title(ss(text(n, "title")));
         ui.set_note_body(ss(body));
         ui.set_note_html(ss(markup));
-        ui.set_rich(!markup.is_empty() && markup != html(body));
+        let layout: editor::Layout = serde_json::from_value(n["writing"].clone()).unwrap_or_default();
+        let generated = editor::render(body, &layout);
+        ui.set_rich(!markup.is_empty() && markup != html(body) && generated.as_deref() != Some(markup));
+        if generated.as_deref() == Some(markup) || generated.is_none() {
+            editor::load(ui, body, &layout);
+        } else {
+            editor::load(ui, body, &vec![]);
+        }
         ui.set_tags(
             n["tags"]
                 .as_array()
@@ -421,11 +429,16 @@ fn save_note(ui: &AppWindow, s: &mut State) -> Result<(), String> {
         return Err("Note is in trash".into());
     }
     let old = n.clone();
-    let body = ui.get_note_body().to_string();
+    let (body, layout) = if ui.get_rich() {
+        (ui.get_note_body().to_string(), vec![])
+    } else {
+        editor::read(ui)
+    };
     let markup = if ui.get_rich() {
         ui.get_note_html().to_string()
     } else {
-        html(&body)
+        n["writing"] = json!(layout);
+        editor::render(&body, &layout).unwrap_or_else(|| html(&body))
     };
     let new_body = if ui.get_rich() && markup != text(&old, "html") {
         plain(&markup)
@@ -699,6 +712,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .renderer_name("software".into())
         .select()?;
     let ui = AppWindow::new()?;
+    editor::attach(&ui);
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     let root = dirs::data_dir()
         .ok_or("No data dir")?
