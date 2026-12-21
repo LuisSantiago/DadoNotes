@@ -87,6 +87,15 @@ fn renders_native_screens() {
     ui.set_selected("1".into());
     ui.set_note_title("Plan del proyecto".into());
     ui.set_note_body("Objetivos de esta semana\n\n- Revisar el diseño\n- Comprobar la migración\n- Preparar las pruebas".into());
+    editor::attach(&ui);
+    editor::load(&ui, &ui.get_note_body(), &vec![]);
+    ui.invoke_format_block(5);
+    ui.invoke_format_block(7);
+    assert_eq!(ui.get_active_block(), 1);
+    ui.invoke_format_block(8);
+    let (body, layout) = editor::read(&ui);
+    assert_eq!(body, ui.get_note_body().as_str());
+    assert_eq!(layout, vec![(body.len(), 0, true, false)]);
     ui.set_tags("proyecto, diseño".into());
     ui.set_due("2026-12-24".into());
     ui.set_favorite(true);

@@ -365,6 +365,26 @@ fn load_image(ui: &AppWindow, markup: &str, index: usize) {
         install_preview(ui, decode_preview(&c[1]));
     }
 }
+// Keep native screenshots separate from the editable text. Foreign markup
+// stays in the original HTML editor rather than being silently normalized.
+fn native_images(markup: &str) -> (&str, &str) {
+    static TRAILING: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r#"(<p><img src="data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+" alt="(Screenshot|Image)"></p>)+$"#).unwrap()
+    });
+    let pos = TRAILING.find(markup).map_or(markup.len(), |m| m.start());
+    markup.split_at(pos)
+}
+
+#[test]
+fn keep_screenshots_when_reformatting() {
+    let image = r#"<p><img src="data:image/png;base64,AA==" alt="Image"></p>"#;
+    let markup = format!("<h1>A</h1>{image}{image}");
+    let (text, images) = native_images(&markup);
+    assert_eq!(text, "<h1>A</h1>");
+    assert_eq!(images, format!("{image}{image}"));
+    assert_eq!(native_images("<p><img src='external'></p>").1, "");
+}
+
 fn select(ui: &AppWindow, s: &State, id: &str) {
     ui.set_selected(ss(id));
     ui.set_dirty(false);
@@ -384,8 +404,9 @@ fn select(ui: &AppWindow, s: &State, id: &str) {
         ui.set_note_html(ss(markup));
         let layout: editor::Layout = serde_json::from_value(n["writing"].clone()).unwrap_or_default();
         let generated = editor::render(body, &layout);
-        ui.set_rich(!markup.is_empty() && markup != html(body) && generated.as_deref() != Some(markup));
-        if generated.as_deref() == Some(markup) || generated.is_none() {
+        let (editable, _) = native_images(markup);
+        ui.set_rich(!markup.is_empty() && editable != html(body) && generated.as_deref() != Some(editable));
+        if generated.as_deref() == Some(editable) || generated.is_none() {
             editor::load(ui, body, &layout);
         } else {
             editor::load(ui, body, &vec![]);
@@ -438,7 +459,9 @@ fn save_note(ui: &AppWindow, s: &mut State) -> Result<(), String> {
         ui.get_note_html().to_string()
     } else {
         n["writing"] = json!(layout);
-        editor::render(&body, &layout).unwrap_or_else(|| html(&body))
+        let mut content = editor::render(&body, &layout).unwrap_or_else(|| html(&body));
+        content.push_str(native_images(text(&old, "html")).1);
+        content
     };
     let new_body = if ui.get_rich() && markup != text(&old, "html") {
         plain(&markup)
