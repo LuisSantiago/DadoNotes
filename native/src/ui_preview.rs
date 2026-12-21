@@ -97,11 +97,13 @@ fn renders_native_screens() {
     assert_eq!(body, ui.get_note_body().as_str());
     assert_eq!(layout, vec![(body.len(), 0, true, false)]);
     ui.set_tags("proyecto, diseño".into());
+    ui.set_tag_options(model(vec!["proyecto".into(),"diseño".into()]));
     ui.set_due("2026-12-24".into());
     ui.set_favorite(true);
     ui.set_count("1–3 / 3".into());
     ui.set_status("Listo".into());
     ui.show().unwrap();
+    render(&window, "notes-narrow", 850, 560);
     render(&window, "notes-light", 1180, 760);
     // The global-in-window shortcut must focus the search field, not just toggle state.
     {

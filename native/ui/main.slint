@@ -79,12 +79,12 @@ export component AppWindow inherits Window {
                 VerticalLayout { padding:root.height < 670px ? 9px : 12px; spacing:root.height < 670px ? 3px : 7px;
                     Button { text:root.es ? "Nueva nota" : "New note"; icon:@image-url("icons/plus.svg"); primary:true; enabled:root.ready && !root.busy; clicked => { root.command("new",""); } }
                     FieldLabel { text:root.es ? "Biblioteca" : "Library"; }
-                    SideButton { compact:root.height < 670px; text:root.es ? "Todas las notas" : "All notes"; icon:@image-url("icons/all.svg"); checked:root.view=="all" && root.folder.is-empty; clicked => { if !root.wide-layout { root.switch-organizer=false; } root.command("view","all"); } }
+                    SideButton { compact:root.height < 670px; text:root.es ? "Todas" : "All notes"; icon:@image-url("icons/all.svg"); checked:root.view=="all" && root.folder.is-empty; clicked => { if !root.wide-layout { root.switch-organizer=false; } root.command("view","all"); } }
                     SideButton { compact:root.height < 670px; text:root.es ? "Favoritas" : "Favorites"; icon:@image-url("icons/star.svg"); checked:root.view=="favorites"; clicked => { root.command("view","favorites"); } }
                     SideButton { compact:root.height < 670px; text:root.es ? "Fijadas" : "Pinned"; icon:@image-url("icons/check-square.svg"); checked:root.view=="pinned"; clicked => { root.command("view","pinned"); } }
                     SideButton { compact:root.height < 670px; text:root.es ? "Archivadas" : "Archived"; icon:@image-url("icons/folder.svg"); checked:root.view=="archive"; clicked => { root.command("view","archive"); } }
                     SideButton { compact:root.height < 670px; text:root.es ? "Papelera" : "Trash"; icon:@image-url("icons/trash.svg"); checked:root.view=="trash"; clicked => { root.command("view","trash"); } }
-                    if root.panel=="notes": Button { text:root.es ? "Carpetas y tags" : "Folders & tags"; compact:true; checked:root.show-organizer; clicked => { root.switch-organizer = !root.switch-organizer; } }
+                    if root.panel=="notes": Button { text:root.es ? "Organizar" : "Organize"; compact:true; checked:root.show-organizer; clicked => { root.switch-organizer = !root.switch-organizer; } }
                     Rectangle { vertical-stretch:1; }
                     Divider {}
                     SideButton { compact:root.height < 670px; text:root.es ? "Ajustes" : "Settings"; icon:@image-url("icons/settings.svg"); checked:root.panel=="settings"; clicked => { root.command("settings",""); } }
@@ -102,7 +102,7 @@ export component AppWindow inherits Window {
                     HorizontalLayout { FieldLabel { text:root.es ? "Carpetas" : "Folders"; } Muted { text:""+root.folders.length; horizontal-alignment:right; } }
                     if root.folders.length==0: Muted { text:root.es ? "Sin carpetas" : "No folders"; }
                     HorizontalLayout { spacing: 4px; vertical-stretch: 1; scroll-list-0 := ListView { vertical-scrollbar-policy: always-off; horizontal-scrollbar-policy: always-off; min-height:42px; vertical-stretch:1; for f in root.folders: FolderButton { width:scroll-list-0.visible-width; text:f.title; count:f.count; checked:root.folder==f.id; clicked => { if !root.wide-layout { root.switch-organizer=false; } root.command("folder",f.id); } } } ScrollRail { content-size: scroll-list-0.content-height; viewport-size: scroll-list-0.visible-height; position <=> scroll-list-0.content-y; } }
-                    LineEdit { text <=> root.folder-name; placeholder-text:root.es ? "Nombre de carpeta" : "Folder name"; enabled:root.ready; }
+                    LineEdit { text <=> root.folder-name; placeholder-text:root.es ? "Carpeta" : "Folder"; enabled:root.ready; }
                     VerticalLayout { spacing:4px; Button { text:root.es ? "Añadir" : "Add"; icon:@image-url("icons/folder-plus.svg"); compact:true; enabled: root.ready && !root.folder-name.is-empty; clicked => { root.command("folder-new",""); } } Button { text:root.es ? "Renombrar" : "Rename"; compact:true; enabled: root.ready && !root.folder.is-empty && !root.folder-name.is-empty; clicked => { root.command("folder-rename",""); } } }
                     Divider {}
                     FieldLabel { text:root.es ? "Etiquetas" : "Tags"; }
@@ -115,15 +115,15 @@ export component AppWindow inherits Window {
                 }
                 Rectangle { x:parent.width - 1px; width:1px; background:DadoTheme.line; }
             }
-                    if root.wide-layout || !root.show-organizer: Rectangle { width:root.width<1270px ? 224px : 272px; background:DadoTheme.canvas;
+                    if root.wide-layout || !root.show-organizer: Rectangle { width:root.width<1270px ? 235px : 286px; background:DadoTheme.canvas;
                         VerticalLayout { padding:12px; spacing:9px;
-                            Heading { text:root.es ? "Notas" : "Notes"; }
+                            Heading { text:root.es ? "Notas" : "Notes"; overflow:elide; }
                             HorizontalLayout { spacing: 4px; vertical-stretch: 1; scroll-list-1 := ListView { vertical-scrollbar-policy: always-off; horizontal-scrollbar-policy: always-off; vertical-stretch:1; for row in root.rows: Rectangle {
                                 height:58px; border-radius:8px; background:root.selected==row.id ? DadoTheme.selected : area.has-hover ? DadoTheme.hover : transparent;
                                 HorizontalLayout { padding:8px; spacing:9px;
-                                    EntryIcon { kind:"note"; width:38px; height:38px; }
+                                    if root.width>=1270px: EntryIcon { kind:"note"; width:28px; height:28px; }
                                     VerticalLayout { alignment:center; spacing:3px;
-                                        Text { text:row.title; color:DadoTheme.text; font-size:13px; font-weight:650; overflow:elide; }
+                                        Text { text:row.title; color:DadoTheme.text; font-size:13px; font-weight:650; overflow:elide; min-width:0px; }
                                         Muted { text:row.subtitle; wrap:no-wrap; overflow:elide; }
                                     }
                                     if row.marked: Image { source:@image-url("icons/star.svg"); width:15px; colorize:DadoTheme.accent; }
