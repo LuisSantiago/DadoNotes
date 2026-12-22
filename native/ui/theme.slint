@@ -63,6 +63,7 @@ export component TextEdit inherits PlatformTextEdit {
 // One control for primary, secondary, quiet navigation and destructive actions.
 // Uses Slint's native focus, pointer events and accessibility, not a webview.
 export component Button inherits Rectangle {
+    out property <bool> hovered: pointer.has-hover;
     in property <string> text;
     in property <image> icon;
     in property <bool> enabled: true;

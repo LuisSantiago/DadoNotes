@@ -15,6 +15,7 @@ impl Platform for PreviewPlatform {
 fn render(window: &MinimalSoftwareWindow, name: &str, width: u32, height: u32) {
     window.set_size(PhysicalSize::new(width, height));
     window.request_redraw();
+    slint::platform::update_timers_and_animations();
     let mut buffer = vec![Rgb8Pixel::default(); (width * height) as usize];
     assert!(window.draw_if_needed(|renderer| {
         renderer.render(&mut buffer, width as usize);
@@ -109,6 +110,20 @@ fn renders_native_screens() {
     ui.show().unwrap();
     render(&window, "notes-narrow", 850, 560);
     render(&window, "notes-light", 1180, 760);
+    {
+        use slint::platform::{PointerEventButton, WindowEvent};
+        let position = slint::LogicalPosition::new(760., 275.);
+        for event in [
+            WindowEvent::PointerPressed { position, button: PointerEventButton::Left },
+            WindowEvent::PointerReleased { position, button: PointerEventButton::Left },
+            WindowEvent::KeyPressed { text: "ñ".into() },
+            WindowEvent::KeyReleased { text: "ñ".into() },
+        ] { ui.window().dispatch_event(event); }
+        assert_eq!(editor::read(&ui).0.len(),body.len()+2);
+        command("undo",false);
+        assert_eq!(editor::read(&ui).0,body);
+    }
+
     // The global-in-window shortcut must focus the search field, not just toggle state.
     {
         use slint::platform::{Key, WindowEvent};

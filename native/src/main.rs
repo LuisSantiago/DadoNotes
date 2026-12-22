@@ -442,7 +442,10 @@ fn select(ui: &AppWindow, s: &State, id: &str) {
                 .position(|f| f == text(n, "folderId"))
                 .unwrap_or(0) as i32,
         );
-        load_image(ui, markup, 0);
+        let attachments = if matches!(layout, editor::Layout::Native { .. }) && !ui.get_rich() {
+            native_images(markup).1
+        } else { markup };
+        load_image(ui, attachments, 0);
     }
 }
 fn save_note(ui: &AppWindow, s: &mut State) -> Result<(), String> {
@@ -509,7 +512,13 @@ fn save_note(ui: &AppWindow, s: &mut State) -> Result<(), String> {
     s.write(w)?;
     ui.set_dirty(false);
     list(ui, s);
-    select(ui, s, ui.get_selected().as_str());
+    if ui.get_rich() {
+        select(ui, s, ui.get_selected().as_str());
+    } else {
+        // Keep the caret and undo stack when saving the active document.
+        ui.set_note_body(ss(&new_body));
+        ui.set_note_html(ss(&markup));
+    }
     Ok(())
 }
 fn new_note(ui: &AppWindow, s: &mut State, body: &str, img: Option<&str>) -> Result<(), String> {

@@ -74,6 +74,7 @@ export component AppWindow inherits Window {
     app-focus := FocusScope {
         width:root.width; height:root.height; x:0px; y:0px;
         KeyBinding { keys: @keys(Escape); enabled: root.image-open; activated => { root.image-open = false; } }
+        KeyBinding { keys: @keys(Control + S); enabled: root.dirty && !root.busy && !root.suite-open && !root.confirming && !root.deleted; activated => { root.command("save",""); } }
         KeyBinding { keys: @keys(Control + F); enabled: root.ready && !root.busy && !root.suite-welcome && !root.suite-open && !root.confirming && !root.image-open; activated => { root.search-focus-request = !root.search-focus-request; } }
     VerticalLayout { x:0px; y:0px; width:root.width; height:root.height; spacing:0;
         Rectangle { height:64px; background:DadoTheme.panel;
@@ -92,8 +93,8 @@ export component AppWindow inherits Window {
                 VerticalLayout { padding:root.height < 670px ? 9px : 12px; spacing:root.height < 670px ? 3px : 7px;
                     HorizontalLayout {alignment:start; spacing:3px;
                         Button {text:root.es ? "Nueva nota" : "New note"; compact:true; primary:true; enabled:root.ready&&!root.busy; clicked=>{root.command("new","");}}
-                        Button {icon:@image-url("icons/region.svg"); compact:true; accessible-label:root.es ? "Capturar región" : "Capture region"; enabled:root.ready&&!root.busy; clicked=>{root.command("capture","");}}
-                        Button {icon:@image-url("icons/paste.svg"); compact:true; accessible-label:root.es ? "Crear nota desde el portapapeles" : "New note from clipboard"; enabled:root.ready&&!root.busy; clicked=>{root.command("clipboard","");}}
+                        capture-button:=Button {icon:@image-url("icons/region.svg"); compact:true; accessible-label:root.es ? "Capturar región" : "Capture region"; enabled:root.ready&&!root.busy; clicked=>{root.command("capture","");}}
+                        paste-button:=Button {icon:@image-url("icons/paste.svg"); compact:true; accessible-label:root.es ? "Crear nota desde el portapapeles" : "New note from clipboard"; enabled:root.ready&&!root.busy; clicked=>{root.command("clipboard","");}}
                     }
                     FieldLabel { text:root.es ? "Biblioteca" : "Library"; }
                     SideButton { compact:root.height < 670px; text:root.es ? "Todas" : "All notes"; icon:@image-url("icons/all.svg"); checked:root.view=="all" && root.folder.is-empty; clicked => { if !root.wide-layout { root.switch-organizer=false; } root.command("view","all"); } }
@@ -208,7 +209,7 @@ export component AppWindow inherits Window {
                 } }
             }
         }
-        Rectangle { height:30px; background:DadoTheme.panel; HorizontalLayout { padding-left:12px; padding-right:12px; Muted { text:root.status; overflow:elide; } if root.dirty: Muted { text:root.es ? "Cambios sin guardar" : "Unsaved changes"; } } }
+        Rectangle { height:30px; background:DadoTheme.panel; HorizontalLayout { padding-left:12px; padding-right:12px; Muted { text:capture-button.hovered ? capture-button.accessible-label : paste-button.hovered ? paste-button.accessible-label : root.status; overflow:elide; } if root.dirty: Muted { text:root.es ? "Cambios sin guardar" : "Unsaved changes"; } } }
     }
     if root.image-open: Rectangle { background:DadoTheme.canvas; TouchArea {}
         VerticalLayout { padding:16px; spacing:12px;
