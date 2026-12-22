@@ -417,7 +417,7 @@ fn select(ui: &AppWindow, s: &State, id: &str) {
         if generated.as_deref() == Some(editable) || generated.is_none() {
             editor::load(ui, body, &layout);
         } else {
-            editor::load(ui, body, &vec![]);
+            editor::load(ui, body, &Default::default());
         }
         ui.set_tags(
             n["tags"]
@@ -459,7 +459,7 @@ fn save_note(ui: &AppWindow, s: &mut State) -> Result<(), String> {
     }
     let old = n.clone();
     let (body, layout) = if ui.get_rich() {
-        (ui.get_note_body().to_string(), vec![])
+        (ui.get_note_body().to_string(), Default::default())
     } else {
         editor::read(ui)
     };
