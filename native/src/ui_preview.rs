@@ -147,6 +147,9 @@ fn renders_native_screens() {
         ui.set_query("".into());
     }
 
+    ui.set_panel("settings".into());
+    render(&window,"notes-settings",850,560);
+    ui.set_panel("notes".into());
     ui.set_dark(true);
     render(&window, "notes-dark", 1180, 760);
     // An attachment larger than the previous 1200px threshold.

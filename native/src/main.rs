@@ -557,7 +557,9 @@ fn dispatch(
     if cmd == "image-next" || cmd == "image-prev" {
         let index = ui.get_image_index() + if cmd == "image-next" { 1 } else { -1 };
         if index >= 0 && index < ui.get_image_count() {
-            load_image(ui, ui.get_note_html().as_str(), index as usize);
+            let markup = ui.get_note_html();
+            let source = if ui.get_rich() { markup.as_str() } else { native_images(&markup).1 };
+            load_image(ui, source, index as usize);
         }
         return Ok(());
     }
@@ -739,7 +741,9 @@ fn dispatch(
             s.write(w)?;
             select(ui, s, ui.get_selected().as_str());
             let index = ui.get_image_count().saturating_sub(1);
-            load_image(ui, ui.get_note_html().as_str(), index as usize);
+            let markup = ui.get_note_html();
+            let source = if ui.get_rich() { markup.as_str() } else { native_images(&markup).1 };
+            load_image(ui, source, index as usize);
         }
         _ => {}
     }

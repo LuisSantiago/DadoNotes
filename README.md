@@ -18,7 +18,11 @@ A local-first notes app for Windows, macOS and Linux, built with Rust and Tauri.
 
 ## Native Slint development preview (0.7.1)
 
-The default desktop workflow now builds a native Rust/Slint application for Windows x64, Linux x64 and macOS Intel/Apple Silicon without WebView. This is a test preview, not a feature-complete replacement. Native notes, folders, favorites, pinning, archive and trash; editing, clipboard, images, OS capture, JSON and encrypted backups. The native editor supports headings, quotes, lists, bold and italic by block. Click **+** for a new block, **¶** to clear its formatting and **−** to remove an empty block. Enter adds a line inside the active block. Native screenshots stay attached when you edit. Imported HTML with unsupported formatting opens in the text preview with a separate HTML source editor. Inline selection styling, drag-and-drop and full localization remain pending.
+The native preview uses Rust, Slint and Cosmic Text on Windows x64, Linux x64 and macOS (Intel and Apple Silicon). It runs without a WebView. Use the two icons beside **New note** to capture a region or create a note from the clipboard.
+
+Select a phrase and use **Text** for bold, italic, underline, strikethrough or highlighting. **Style** changes the font, size or color. **Paragraph** controls headings, quotes, lists, tasks, code, indentation and alignment. Use **Insert** for a link, a local image or a simple three-column table. Tab moves between cells.
+
+Use Ctrl+B, Ctrl+I or Ctrl+U to format text, Ctrl+Z to undo and Ctrl+Shift+Z to redo. Ctrl+V imports supported clipboard styles. Ctrl+Shift+V pastes plain text. Ctrl+S saves the note. Existing screenshots stay attached. Imported HTML with unsupported formatting retains its separate source editor. Drag-and-drop and full localization remain pending in the native preview.
 
 [Native build artifacts](https://github.com/LuisSantiago/DadoNotes/actions/workflows/build.yml) · [Native migration and update notes](docs/native.md). The existing legacy downloads are unchanged.
 
