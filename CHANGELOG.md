@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Format selected text with the native editor, paste supported styles and insert links, local images and simple tables.
+- Capture a region or create a note from the clipboard using the icons beside New note. Settings and action buttons now fit their labels.
+
 ## [0.7.1] Native development preview
 
 - Faster Windows region capture using the system desktop directly; background image encoding and attachment loading.

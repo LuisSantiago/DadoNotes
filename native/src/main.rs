@@ -7,6 +7,7 @@ mod feedback;
 #[path = "../../src-tauri/src/storage.rs"]
 mod storage;
 mod suite_native;
+mod editor;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use fs2::FileExt;
 use rusqlite::{Connection, OpenFlags};
@@ -186,6 +187,8 @@ fn list(ui: &AppWindow, s: &mut State) {
                 _ => !flag(n, "deleted") && !flag(n, "archived"),
             };
             match_view
+                && view.strip_prefix("t:").is_none_or(|tag| n["tags"].as_array()
+                    .is_some_and(|tags| tags.iter().any(|v| v.as_str()==Some(tag))))
                 && (folder.is_empty() || text(n, "folderId") == folder.as_str())
                 && q.split_whitespace().all(|term| {
                     format!("{} {} {}", text(n, "title"), text(n, "body"), n["tags"])
@@ -264,6 +267,12 @@ fn list(ui: &AppWindow, s: &mut State) {
             title: ss(text(v, "name")),
         });
     }
+    let tags = s.w["notes"].as_array().unwrap().iter()
+        .filter(|n| !flag(n,"deleted") && !flag(n,"archived"))
+        .flat_map(|n| n["tags"].as_array().into_iter().flatten())
+        .filter_map(Value::as_str).filter(|v| !v.is_empty())
+        .collect::<std::collections::BTreeSet<_>>();
+    ui.set_tag_options(model(tags.into_iter().map(ss).collect()));
     ui.set_folders(model(rows));
     ui.set_folder_labels(model(names));
 }
@@ -364,6 +373,26 @@ fn load_image(ui: &AppWindow, markup: &str, index: usize) {
         install_preview(ui, decode_preview(&c[1]));
     }
 }
+// Keep native screenshots separate from the editable text. Foreign markup
+// stays in the original HTML editor rather than being silently normalized.
+fn native_images(markup: &str) -> (&str, &str) {
+    static TRAILING: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r#"(<p><img src="data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+" alt="(Screenshot|Image)"></p>)+$"#).unwrap()
+    });
+    let pos = TRAILING.find(markup).map_or(markup.len(), |m| m.start());
+    markup.split_at(pos)
+}
+
+#[test]
+fn keep_screenshots_when_reformatting() {
+    let image = r#"<p><img src="data:image/png;base64,AA==" alt="Image"></p>"#;
+    let markup = format!("<h1>A</h1>{image}{image}");
+    let (text, images) = native_images(&markup);
+    assert_eq!(text, "<h1>A</h1>");
+    assert_eq!(images, format!("{image}{image}"));
+    assert_eq!(native_images("<p><img src='external'></p>").1, "");
+}
+
 fn select(ui: &AppWindow, s: &State, id: &str) {
     ui.set_selected(ss(id));
     ui.set_dirty(false);
@@ -381,7 +410,15 @@ fn select(ui: &AppWindow, s: &State, id: &str) {
         ui.set_note_title(ss(text(n, "title")));
         ui.set_note_body(ss(body));
         ui.set_note_html(ss(markup));
-        ui.set_rich(!markup.is_empty() && markup != html(body));
+        let layout: editor::Layout = serde_json::from_value(n["writing"].clone()).unwrap_or_default();
+        let generated = editor::render(body, &layout);
+        let (editable, _) = native_images(markup);
+        ui.set_rich(!markup.is_empty() && editable != html(body) && generated.as_deref() != Some(editable));
+        if generated.as_deref() == Some(editable) || generated.is_none() {
+            editor::load(ui, body, &layout);
+        } else {
+            editor::load(ui, body, &Default::default());
+        }
         ui.set_tags(
             n["tags"]
                 .as_array()
@@ -405,7 +442,10 @@ fn select(ui: &AppWindow, s: &State, id: &str) {
                 .position(|f| f == text(n, "folderId"))
                 .unwrap_or(0) as i32,
         );
-        load_image(ui, markup, 0);
+        let attachments = if matches!(layout, editor::Layout::Native { .. }) && !ui.get_rich() {
+            native_images(markup).1
+        } else { markup };
+        load_image(ui, attachments, 0);
     }
 }
 fn save_note(ui: &AppWindow, s: &mut State) -> Result<(), String> {
@@ -421,11 +461,18 @@ fn save_note(ui: &AppWindow, s: &mut State) -> Result<(), String> {
         return Err("Note is in trash".into());
     }
     let old = n.clone();
-    let body = ui.get_note_body().to_string();
+    let (body, layout) = if ui.get_rich() {
+        (ui.get_note_body().to_string(), Default::default())
+    } else {
+        editor::read(ui)
+    };
     let markup = if ui.get_rich() {
         ui.get_note_html().to_string()
     } else {
-        html(&body)
+        n["writing"] = json!(layout);
+        let mut content = editor::render(&body, &layout).unwrap_or_else(|| html(&body));
+        content.push_str(native_images(text(&old, "html")).1);
+        content
     };
     let new_body = if ui.get_rich() && markup != text(&old, "html") {
         plain(&markup)
@@ -465,7 +512,13 @@ fn save_note(ui: &AppWindow, s: &mut State) -> Result<(), String> {
     s.write(w)?;
     ui.set_dirty(false);
     list(ui, s);
-    select(ui, s, ui.get_selected().as_str());
+    if ui.get_rich() {
+        select(ui, s, ui.get_selected().as_str());
+    } else {
+        // Keep the caret and undo stack when saving the active document.
+        ui.set_note_body(ss(&new_body));
+        ui.set_note_html(ss(&markup));
+    }
     Ok(())
 }
 fn new_note(ui: &AppWindow, s: &mut State, body: &str, img: Option<&str>) -> Result<(), String> {
@@ -504,7 +557,9 @@ fn dispatch(
     if cmd == "image-next" || cmd == "image-prev" {
         let index = ui.get_image_index() + if cmd == "image-next" { 1 } else { -1 };
         if index >= 0 && index < ui.get_image_count() {
-            load_image(ui, ui.get_note_html().as_str(), index as usize);
+            let markup = ui.get_note_html();
+            let source = if ui.get_rich() { markup.as_str() } else { native_images(&markup).1 };
+            load_image(ui, source, index as usize);
         }
         return Ok(());
     }
@@ -686,7 +741,9 @@ fn dispatch(
             s.write(w)?;
             select(ui, s, ui.get_selected().as_str());
             let index = ui.get_image_count().saturating_sub(1);
-            load_image(ui, ui.get_note_html().as_str(), index as usize);
+            let markup = ui.get_note_html();
+            let source = if ui.get_rich() { markup.as_str() } else { native_images(&markup).1 };
+            load_image(ui, source, index as usize);
         }
         _ => {}
     }
@@ -699,6 +756,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .renderer_name("software".into())
         .select()?;
     let ui = AppWindow::new()?;
+    editor::attach(&ui);
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     let root = dirs::data_dir()
         .ok_or("No data dir")?

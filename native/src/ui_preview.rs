@@ -15,6 +15,7 @@ impl Platform for PreviewPlatform {
 fn render(window: &MinimalSoftwareWindow, name: &str, width: u32, height: u32) {
     window.set_size(PhysicalSize::new(width, height));
     window.request_redraw();
+    slint::platform::update_timers_and_animations();
     let mut buffer = vec![Rgb8Pixel::default(); (width * height) as usize];
     assert!(window.draw_if_needed(|renderer| {
         renderer.render(&mut buffer, width as usize);
@@ -87,13 +88,42 @@ fn renders_native_screens() {
     ui.set_selected("1".into());
     ui.set_note_title("Plan del proyecto".into());
     ui.set_note_body("Objetivos de esta semana\n\n- Revisar el diseño\n- Comprobar la migración\n- Preparar las pruebas".into());
+    editor::attach(&ui);
+    editor::load(&ui, &ui.get_note_body(), &Default::default());
+    ui.set_paper_width(480);
+    ui.set_paper_height(190);
+    let command = |op:&str, shift:bool| ui.invoke_editor_action(op.into(),"".into(),0,0,shift,false);
+    command("end",true);
+    assert!(command("bold",false));
+    assert!(command("undo",false));
+    assert!(command("redo",false));
+    command("home",false);
+    let (body,layout)=editor::read(&ui);
+    assert!(editor::render(&body,&layout).unwrap().contains("<strong>"));
+    assert_eq!(body,ui.get_note_body().as_str());
     ui.set_tags("proyecto, diseño".into());
+    ui.set_tag_options(model(vec!["proyecto".into(),"diseño".into()]));
     ui.set_due("2026-12-24".into());
     ui.set_favorite(true);
     ui.set_count("1–3 / 3".into());
     ui.set_status("Listo".into());
     ui.show().unwrap();
+    render(&window, "notes-narrow", 850, 560);
     render(&window, "notes-light", 1180, 760);
+    {
+        use slint::platform::{PointerEventButton, WindowEvent};
+        let position = slint::LogicalPosition::new(760., 275.);
+        for event in [
+            WindowEvent::PointerPressed { position, button: PointerEventButton::Left },
+            WindowEvent::PointerReleased { position, button: PointerEventButton::Left },
+            WindowEvent::KeyPressed { text: "ñ".into() },
+            WindowEvent::KeyReleased { text: "ñ".into() },
+        ] { ui.window().dispatch_event(event); }
+        assert_eq!(editor::read(&ui).0.len(),body.len()+2);
+        command("undo",false);
+        assert_eq!(editor::read(&ui).0,body);
+    }
+
     // The global-in-window shortcut must focus the search field, not just toggle state.
     {
         use slint::platform::{Key, WindowEvent};
@@ -117,6 +147,9 @@ fn renders_native_screens() {
         ui.set_query("".into());
     }
 
+    ui.set_panel("settings".into());
+    render(&window,"notes-settings",850,560);
+    ui.set_panel("notes".into());
     ui.set_dark(true);
     render(&window, "notes-dark", 1180, 760);
     // An attachment larger than the previous 1200px threshold.

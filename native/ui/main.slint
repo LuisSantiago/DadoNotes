@@ -1,3 +1,4 @@
+import { Writer } from "editor.slint";
 import { ListView, ScrollView, ComboBox, Palette } from "std-widgets.slint";
 import { ScrollRail, FolderButton, DadoTheme, Heading, Muted, FieldLabel, Button, SideButton, CheckBox, Divider, SectionTitle, LineEdit, TextEdit, ValueText, EntryIcon } from "theme.slint";
 import { SuiteOverlay } from "suite.slint";
@@ -9,12 +10,33 @@ export component DadoTray inherits SystemTrayIcon {
  Menu {
   MenuItem { title:"DadoNotes"; activated => { root.action("show"); } }
   MenuItem { title:"Nueva nota / New note"; activated => { root.action("new"); } }
-  MenuItem { title:"Portapapeles / Clipboard"; activated => { root.action("clipboard"); } }
-  MenuItem { title:"Capturar región / Capture region"; activated => { root.action("capture"); } }
   MenuItem { title:"Salir / Quit"; activated => { root.action("quit"); } }
  }
 }
 export component AppWindow inherits Window {
+    in-out property <[string]> tag-options;
+    private property <bool> switch-organizer;
+    private property <bool> wide-layout: root.width >= 1120px;
+    private property <bool> show-organizer: root.wide-layout != root.switch-organizer;
+    changed wide-layout => { root.switch-organizer=false; }
+    in-out property <image> paper;
+    in-out property <int> paper-width;
+    in-out property <int> paper-height;
+    in-out property <int> paper-offset;
+    in-out property <int> paper-extent;
+    in-out property <int> pen-flags;
+    in-out property <int> pen-size;
+    in-out property <int> pen-font;
+    in-out property <int> pen-kind;
+    in-out property <int> pen-ink;
+    in-out property <int> pen-align;
+    in-out property <bool> pen-mark;
+    in-out property <bool> can-undo;
+    in-out property <bool> can-redo;
+    in-out property <string> pen-link;
+    callback editor-load(string,string);
+    callback editor-read() -> string;
+    callback editor-action(string,string,int,int,bool,bool) -> bool;
     title: "DadoNotes"; icon: @image-url("../../app-icon.svg"); preferred-width:1180px; preferred-height:760px; min-width:850px; min-height:560px; background:DadoTheme.canvas;
     in-out property <bool> es: true; in-out property <bool> dark: true; in-out property <string> version; in-out property <string> status;
     in-out property <bool> ready; in-out property <bool> busy; in-out property <string> panel:"notes";
@@ -52,6 +74,7 @@ export component AppWindow inherits Window {
     app-focus := FocusScope {
         width:root.width; height:root.height; x:0px; y:0px;
         KeyBinding { keys: @keys(Escape); enabled: root.image-open; activated => { root.image-open = false; } }
+        KeyBinding { keys: @keys(Control + S); enabled: root.dirty && !root.busy && !root.suite-open && !root.confirming && !root.deleted; activated => { root.command("save",""); } }
         KeyBinding { keys: @keys(Control + F); enabled: root.ready && !root.busy && !root.suite-welcome && !root.suite-open && !root.confirming && !root.image-open; activated => { root.search-focus-request = !root.search-focus-request; } }
     VerticalLayout { x:0px; y:0px; width:root.width; height:root.height; spacing:0;
         Rectangle { height:64px; background:DadoTheme.panel;
@@ -66,38 +89,59 @@ export component AppWindow inherits Window {
         }
         Divider {}
         HorizontalLayout { spacing:0; vertical-stretch:1;
-            Rectangle { width:root.width < 1000px ? 178px : 218px; background:DadoTheme.panel;
+            Rectangle { width:root.width < 1270px ? 192px : 204px; background:DadoTheme.panel;
                 VerticalLayout { padding:root.height < 670px ? 9px : 12px; spacing:root.height < 670px ? 3px : 7px;
-                    Button { text:root.es ? "Nueva nota" : "New note"; icon:@image-url("icons/plus.svg"); primary:true; enabled:root.ready && !root.busy; clicked => { root.command("new",""); } }
+                    HorizontalLayout {alignment:start; spacing:3px;
+                        Button {text:root.es ? "Nueva nota" : "New note"; compact:true; primary:true; enabled:root.ready&&!root.busy; clicked=>{root.command("new","");}}
+                        capture-button:=Button {icon:@image-url("icons/region.svg"); compact:true; accessible-label:root.es ? "Capturar región" : "Capture region"; enabled:root.ready&&!root.busy; clicked=>{root.command("capture","");}}
+                        paste-button:=Button {icon:@image-url("icons/paste.svg"); compact:true; accessible-label:root.es ? "Crear nota desde el portapapeles" : "New note from clipboard"; enabled:root.ready&&!root.busy; clicked=>{root.command("clipboard","");}}
+                    }
                     FieldLabel { text:root.es ? "Biblioteca" : "Library"; }
-                    SideButton { compact:root.height < 670px; text:root.es ? "Todas las notas" : "All notes"; icon:@image-url("icons/all.svg"); checked:root.view=="all" && root.folder.is-empty; clicked => { root.command("view","all"); } }
+                    SideButton { compact:root.height < 670px; text:root.es ? "Todas" : "All notes"; icon:@image-url("icons/all.svg"); checked:root.view=="all" && root.folder.is-empty; clicked => { if !root.wide-layout { root.switch-organizer=false; } root.command("view","all"); } }
                     SideButton { compact:root.height < 670px; text:root.es ? "Favoritas" : "Favorites"; icon:@image-url("icons/star.svg"); checked:root.view=="favorites"; clicked => { root.command("view","favorites"); } }
                     SideButton { compact:root.height < 670px; text:root.es ? "Fijadas" : "Pinned"; icon:@image-url("icons/check-square.svg"); checked:root.view=="pinned"; clicked => { root.command("view","pinned"); } }
                     SideButton { compact:root.height < 670px; text:root.es ? "Archivadas" : "Archived"; icon:@image-url("icons/folder.svg"); checked:root.view=="archive"; clicked => { root.command("view","archive"); } }
                     SideButton { compact:root.height < 670px; text:root.es ? "Papelera" : "Trash"; icon:@image-url("icons/trash.svg"); checked:root.view=="trash"; clicked => { root.command("view","trash"); } }
-                    HorizontalLayout { FieldLabel { text:root.es ? "Carpetas" : "Folders"; } Muted { text:""+root.folders.length; horizontal-alignment:right; } }
-                    if root.folders.length==0: Muted { text:root.es ? "Sin carpetas" : "No folders"; }
-                    HorizontalLayout { spacing: 4px; vertical-stretch: 1; scroll-list-0 := ListView { vertical-scrollbar-policy: always-off; horizontal-scrollbar-policy: always-off; min-height:42px; vertical-stretch:1; for f in root.folders: FolderButton { width:scroll-list-0.visible-width; text:f.title; count:f.count; checked:root.folder==f.id; clicked => { root.command("folder",f.id); } } } ScrollRail { content-size: scroll-list-0.content-height; viewport-size: scroll-list-0.visible-height; position <=> scroll-list-0.content-y; } }
-                    LineEdit { text <=> root.folder-name; placeholder-text:root.es ? "Nombre de carpeta" : "Folder name"; enabled:root.ready; }
-                    HorizontalLayout { spacing:5px; Button { text:root.es ? "Añadir" : "Add"; icon:@image-url("icons/folder-plus.svg"); compact:true; enabled: root.ready && !root.folder-name.is-empty; clicked => { root.command("folder-new",""); } } Button { text:root.es ? "Renombrar" : "Rename"; compact:true; enabled: root.ready && !root.folder.is-empty && !root.folder-name.is-empty; clicked => { root.command("folder-rename",""); } } }
+                    if root.panel=="notes": HorizontalLayout { alignment:start; Button { text:root.es ? "Organizar" : "Organize"; compact:true; checked:root.show-organizer; clicked => { root.switch-organizer = !root.switch-organizer; } } }
+                    Rectangle { vertical-stretch:1; }
                     Divider {}
-                    SideButton { compact:root.height < 670px; text:root.es ? "Configuración" : "Settings"; icon:@image-url("icons/settings.svg"); checked:root.panel=="settings"; clicked => { root.command("settings",""); } }
-                    SideButton { compact:root.height < 670px; text:root.es ? "Información y soporte" : "About & support"; icon:@image-url("icons/info.svg"); clicked => { root.suite-command("open"); } }
+                    HorizontalLayout { alignment:start; Button { ghost:true; compact:root.height < 670px; text:root.es ? "Ajustes" : "Settings"; icon:@image-url("icons/settings.svg"); checked:root.panel=="settings"; clicked => { root.command("settings",""); } } }
+                    HorizontalLayout { alignment:start; Button { ghost:true; compact:root.height < 670px; text:root.es ? "Información" : "About"; icon:@image-url("icons/info.svg"); clicked => { root.suite-command("open"); } } }
                     Muted { text:"v"+root.version; }
                 }
             }
             Rectangle { width:1px; background:DadoTheme.line; }
             if root.panel=="notes": VerticalLayout { spacing:0;
                 HorizontalLayout { spacing:0; vertical-stretch:1;
-                    Rectangle { width:root.width<1000px ? 236px : 300px; background:DadoTheme.canvas;
+            if root.panel=="notes" && root.show-organizer: Rectangle {
+                width:root.wide-layout ? (root.width<1270px ? 172px : 198px) : 222px;
+                background:DadoTheme.panel;
+                VerticalLayout { padding:10px; spacing:6px;
+                    HorizontalLayout { FieldLabel { text:root.es ? "Carpetas" : "Folders"; } Muted { text:""+root.folders.length; horizontal-alignment:right; } }
+                    if root.folders.length==0: Muted { text:root.es ? "Sin carpetas" : "No folders"; }
+                    HorizontalLayout { spacing: 4px; vertical-stretch: 1; scroll-list-0 := ListView { vertical-scrollbar-policy: always-off; horizontal-scrollbar-policy: always-off; min-height:42px; vertical-stretch:1; for f in root.folders: FolderButton { width:scroll-list-0.visible-width; text:f.title; count:f.count; checked:root.folder==f.id; clicked => { if !root.wide-layout { root.switch-organizer=false; } root.command("folder",f.id); } } } ScrollRail { content-size: scroll-list-0.content-height; viewport-size: scroll-list-0.visible-height; position <=> scroll-list-0.content-y; } }
+                    LineEdit { text <=> root.folder-name; placeholder-text:root.es ? "Carpeta" : "Folder"; enabled:root.ready; }
+                    VerticalLayout { spacing:4px; HorizontalLayout { alignment:start; Button { text:root.es ? "Añadir" : "Add"; icon:@image-url("icons/folder-plus.svg"); compact:true; enabled: root.ready && !root.folder-name.is-empty; clicked => { root.command("folder-new",""); } } } HorizontalLayout {alignment:start; Button { text:root.es ? "Renombrar" : "Rename"; compact:true; enabled: root.ready && !root.folder.is-empty && !root.folder-name.is-empty; clicked => { root.command("folder-rename",""); } } } }
+                    Divider {}
+                    FieldLabel { text:root.es ? "Etiquetas" : "Tags"; }
+                    if root.tag-options.length==0: Muted { text:root.es ? "Añade etiquetas al editar." : "Add tags while editing."; }
+                    ListView { vertical-stretch:1; min-height:46px;
+                        for tag in root.tag-options: SideButton { compact:true; text:"# " + tag; checked:root.view=="t:"+tag;
+                            clicked => { if !root.wide-layout { root.switch-organizer=false; } root.command("view","t:"+tag); }
+                        }
+                    }
+                }
+                Rectangle { x:parent.width - 1px; width:1px; background:DadoTheme.line; }
+            }
+                    if root.wide-layout || !root.show-organizer: Rectangle { width:root.width<1000px ? 204px : root.width<1270px ? 235px : 286px; background:DadoTheme.canvas;
                         VerticalLayout { padding:12px; spacing:9px;
-                            Heading { text:root.es ? "Notas" : "Notes"; }
+                            Heading { text:root.es ? "Notas" : "Notes"; overflow:elide; }
                             HorizontalLayout { spacing: 4px; vertical-stretch: 1; scroll-list-1 := ListView { vertical-scrollbar-policy: always-off; horizontal-scrollbar-policy: always-off; vertical-stretch:1; for row in root.rows: Rectangle {
-                                height:67px; border-radius:8px; background:root.selected==row.id ? DadoTheme.selected : area.has-hover ? DadoTheme.hover : transparent;
+                                height:58px; border-radius:8px; background:root.selected==row.id ? DadoTheme.selected : area.has-hover ? DadoTheme.hover : transparent;
                                 HorizontalLayout { padding:8px; spacing:9px;
-                                    EntryIcon { kind:"note"; width:38px; height:38px; }
+                                    if root.width>=1270px: EntryIcon { kind:"note"; width:28px; height:28px; }
                                     VerticalLayout { alignment:center; spacing:3px;
-                                        Text { text:row.title; color:DadoTheme.text; font-size:14px; font-weight:650; overflow:elide; }
+                                        Text { text:row.title; color:DadoTheme.text; font-size:13px; font-weight:650; overflow:elide; min-width:0px; }
                                         Muted { text:row.subtitle; wrap:no-wrap; overflow:elide; }
                                     }
                                     if row.marked: Image { source:@image-url("icons/star.svg"); width:15px; colorize:DadoTheme.accent; }
@@ -116,13 +160,17 @@ export component AppWindow inherits Window {
                             Muted { text:root.es ? "Selecciona una nota o crea una nueva." : "Select or create a note."; horizontal-alignment:center; }
                             HorizontalLayout { alignment:center; Button { text:root.es ? "Nueva nota" : "New note"; primary:true; enabled:root.ready; clicked => { root.command("new",""); } } }
                         }
-                        if !root.selected.is-empty: VerticalLayout { padding:20px; spacing:10px;
+                        if !root.selected.is-empty: VerticalLayout { padding:root.height<660px ? 10px : 20px; spacing:root.height<660px ? 5px : 10px;
                             HorizontalLayout { spacing:6px; Heading { text:root.es ? "Nota" : "Note"; } Rectangle { horizontal-stretch:1; } Button { text:root.es ? "Favorita" : "Favorite"; icon:@image-url("icons/star.svg"); compact:true; checked:root.favorite; enabled:!root.deleted; clicked => { root.favorite=!root.favorite; root.dirty=true; } } Button { text:root.es ? "Fijar" : "Pin"; icon:@image-url("icons/check-square.svg"); compact:true; checked:root.pinned; enabled:!root.deleted; clicked => { root.pinned=!root.pinned; root.dirty=true; } } Button { text:root.es ? "Guardar" : "Save"; icon:@image-url("icons/check.svg"); primary:true; enabled:root.dirty && !root.deleted && !root.busy; clicked => { root.command("save",""); } } }
                             LineEdit { text <=> root.note-title; placeholder-text:root.es ? "Título" : "Title"; enabled:!root.deleted; edited => { root.dirty=true; } }
                             if root.rich: HorizontalLayout { spacing:6px; Muted { text:root.es ? "Documento con formato conservado" : "Formatted document preserved"; } Button { text:root.html-mode ? (root.es ? "Vista de texto" : "Text preview") : (root.es ? "Editar HTML" : "Edit HTML"); compact:true; enabled:!root.deleted; clicked => { root.html-mode=!root.html-mode; } } }
-                            if !root.html-mode: TextEdit { text <=> root.note-body; read-only:root.deleted || root.rich; vertical-stretch:1; min-height: root.has-image ? 65px : 140px; edited => { root.dirty=true; } }
+                            if !root.rich: Writer { es:root.es;dark:root.dark; locked:root.deleted || root.busy;
+                                paper:root.paper; paper-width <=> root.paper-width; paper-height <=> root.paper-height; paper-offset:root.paper-offset; paper-extent:root.paper-extent; pen-flags:root.pen-flags; pen-size:root.pen-size; pen-font:root.pen-font; pen-kind:root.pen-kind; pen-ink:root.pen-ink; pen-align:root.pen-align; pen-mark:root.pen-mark; can-undo:root.can-undo; can-redo:root.can-redo; pen-link:root.pen-link;
+                                action(op,v,x,y,shift,ctrl)=>{if root.editor-action(op,v,x,y,shift,ctrl) {root.dirty=true;}}
+                            }
+                            if root.rich && !root.html-mode: TextEdit { text <=> root.note-body; read-only:root.deleted || root.rich; vertical-stretch:1; min-height: root.has-image ? 65px : 140px; edited => { root.dirty=true; } }
                             if root.html-mode: TextEdit { text <=> root.note-html; read-only:root.deleted; vertical-stretch:1; min-height: root.has-image ? 65px : 140px; edited => { root.dirty=true; } }
-                            if root.has-image && !root.html-mode: Rectangle { height: min(230px, max(100px, root.height - 480px)); border-radius: 9px; background: DadoTheme.canvas; border-width:1px; border-color:DadoTheme.line;
+                            if root.has-image && !root.html-mode: Rectangle { height: min(230px, max(76px, root.height - 510px)); border-radius: 9px; background: DadoTheme.canvas; border-width:1px; border-color:DadoTheme.line;
                                 VerticalLayout { padding:8px; spacing:4px;
                                     Rectangle { vertical-stretch:1; clip:true; if !root.image-loading: Image { source:root.preview-image; width:parent.width; height:parent.height; x:0px; y:0px; image-fit:contain; } if root.image-loading: Muted { width:parent.width; height:parent.height; horizontal-alignment:center; text:root.es ? "Cargando imagen…" : "Loading image…"; } TouchArea { enabled:!root.image-loading; mouse-cursor:pointer; clicked => { root.image-open=true; root.image-zoom=0; } } }
                                     HorizontalLayout { spacing:6px; Muted { text: root.es ? "Imagen " + (root.image-index+1) + " de " + root.image-count : "Image " + (root.image-index+1) + " of " + root.image-count; } Rectangle { horizontal-stretch:1; } Button { text: root.es ? "Ampliar" : "Expand"; icon:@image-url("icons/expand.svg"); compact:true; enabled:!root.image-loading; clicked => { root.image-open=true; root.image-zoom=0; } } }
@@ -134,7 +182,7 @@ export component AppWindow inherits Window {
                                 VerticalLayout { FieldLabel { text:root.es ? "Fecha límite" : "Due date"; } LineEdit { text <=> root.due; enabled:!root.deleted; placeholder-text:"YYYY-MM-DD"; edited => { root.dirty=true; } } }
                             }
                             Divider {}
-                            HorizontalLayout { spacing:5px;
+                            HorizontalLayout { alignment:start; spacing:5px;
                                 Button { text:root.es ? "Copiar" : "Copy"; icon:@image-url("icons/copy.svg"); compact:true; clicked => { root.command("copy",""); } }
                                 if !root.deleted: Button { text:root.es ? "Imagen" : "Image"; icon:@image-url("icons/paperclip.svg"); compact:true; clicked => { root.command("attachment",""); } }
                                 if !root.deleted: Button { text:root.archived ? (root.es ? "Restaurar" : "Restore") : (root.es ? "Archivar" : "Archive"); compact:true; clicked => { root.command("archive",""); } }
@@ -147,23 +195,21 @@ export component AppWindow inherits Window {
             }
             if root.panel=="settings": Rectangle { horizontal-stretch:1; background:DadoTheme.panel;
                 ScrollView { VerticalLayout { padding:24px; spacing:12px; alignment:start;
-                    Heading { text:root.es ? "Configuración" : "Settings"; }
+                    Heading { text:root.es ? "Ajustes" : "Settings"; }
                     SectionTitle { text:root.es ? "Aspecto e idioma" : "Appearance & language"; }
                     CheckBox { text:root.es ? "Modo oscuro" : "Dark mode"; checked:root.dark; toggled => { root.command("theme",""); } }
-                    Button { text:root.es ? "English" : "Español"; icon:@image-url("icons/globe.svg"); clicked => { root.command("language",""); } }
+                    HorizontalLayout { alignment:start; Button { text:root.es ? "English" : "Español"; icon:@image-url("icons/globe.svg"); clicked => { root.command("language",""); } } }
                     Divider {}
                     SectionTitle { text:root.es ? "Copias locales" : "Local backups"; }
                     Muted { text:root.es ? "Las copias cifradas requieren una frase de al menos 12 caracteres." : "Encrypted backups require a passphrase of at least 12 characters."; }
                     LineEdit { text <=> root.backup-password; input-type:password; placeholder-text:root.es ? "Frase de contraseña" : "Passphrase"; }
-                    HorizontalLayout { Button { text:root.es ? "Exportar JSON" : "Export JSON"; icon:@image-url("icons/download.svg"); enabled:root.ready && !root.busy; clicked => { root.command("export","plain"); } } Button { text:root.es ? "Exportar cifrado" : "Encrypted export"; icon:@image-url("icons/lock.svg"); enabled:root.ready && !root.busy; clicked => { root.command("export","encrypted"); } } Button { text:root.es ? "Importar" : "Import"; enabled:root.ready && !root.busy; clicked => { root.command("import",""); } } }
-                    Button { text:root.es ? "Crear nota desde portapapeles" : "New from clipboard"; icon:@image-url("icons/copy.svg"); enabled:root.ready; clicked => { root.command("clipboard",""); } }
-                    Button { text:root.es ? "Capturar región" : "Capture region"; icon:@image-url("icons/note.svg"); enabled:root.ready && !root.busy; clicked => { root.command("capture",""); } }
-                    Button { text:root.es ? "Información, soporte y actualizaciones" : "About, support & updates"; icon:@image-url("icons/info.svg"); clicked => { root.suite-command("open"); } }
-                    Button { text:root.es ? "Volver a notas" : "Back to notes"; icon:@image-url("icons/arrow-left.svg"); clicked => { root.command("view","all"); } }
+                    HorizontalLayout { alignment:start; spacing:8px; Button { text:root.es ? "Exportar JSON" : "Export JSON"; icon:@image-url("icons/download.svg"); enabled:root.ready && !root.busy; clicked => { root.command("export","plain"); } } Button { text:root.es ? "Exportar cifrado" : "Encrypted export"; icon:@image-url("icons/lock.svg"); enabled:root.ready && !root.busy; clicked => { root.command("export","encrypted"); } } Button { text:root.es ? "Importar" : "Import"; enabled:root.ready && !root.busy; clicked => { root.command("import",""); } } }
+                    HorizontalLayout { alignment:start; Button { text:root.es ? "Información, soporte y actualizaciones" : "About, support & updates"; icon:@image-url("icons/info.svg"); clicked => { root.suite-command("open"); } } }
+                    HorizontalLayout { alignment:start; Button { text:root.es ? "Volver a notas" : "Back to notes"; icon:@image-url("icons/arrow-left.svg"); clicked => { if !root.wide-layout { root.switch-organizer=false; } root.command("view","all"); } } }
                 } }
             }
         }
-        Rectangle { height:30px; background:DadoTheme.panel; HorizontalLayout { padding-left:12px; padding-right:12px; Muted { text:root.status; overflow:elide; } if root.dirty: Muted { text:root.es ? "Cambios sin guardar" : "Unsaved changes"; } } }
+        Rectangle { height:30px; background:DadoTheme.panel; HorizontalLayout { padding-left:12px; padding-right:12px; Muted { text:capture-button.hovered ? capture-button.accessible-label : paste-button.hovered ? paste-button.accessible-label : root.status; overflow:elide; } if root.dirty: Muted { text:root.es ? "Cambios sin guardar" : "Unsaved changes"; } } }
     }
     if root.image-open: Rectangle { background:DadoTheme.canvas; TouchArea {}
         VerticalLayout { padding:16px; spacing:12px;
